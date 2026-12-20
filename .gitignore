@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.DS_Store
+/cache/
+/replication/
+/data/
+/cached/
+/independent-*/
+*.pt
+*.safetensors
+/LinkedIn-vector.zip
+/ratings-*.csv
