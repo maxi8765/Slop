@@ -1,0 +1,97 @@
+code,useful,original,problem_level_reason
+01A,0,0,No answer protects the number from water while keeping it legible on a runner.
+01B,0,0,No answer protects the number from water while keeping it legible on a runner.
+01C,0,0,No answer protects the number from water while keeping it legible on a runner.
+01D,0,0,No answer protects the number from water while keeping it legible on a runner.
+02A,0,0,The proposed methods depend on the failed phone or do not preserve a finish sequence.
+02B,0,0,The proposed methods depend on the failed phone or do not preserve a finish sequence.
+02C,0,0,The proposed methods depend on the failed phone or do not preserve a finish sequence.
+02D,0,0,The proposed methods depend on the failed phone or do not preserve a finish sequence.
+03A,0,0,No distinguishing feature is attached to one of the bags.
+03B,0,0,No distinguishing feature is attached to one of the bags.
+03C,0,0,No distinguishing feature is attached to one of the bags.
+03D,0,0,No distinguishing feature is attached to one of the bags.
+04A,0,0,The proposed arrangements assume sorting is complete or fail to supply a length discriminator.
+04B,0,0,The proposed arrangements assume sorting is complete or fail to supply a length discriminator.
+04C,0,0,The proposed arrangements assume sorting is complete or fail to supply a length discriminator.
+04D,0,0,The proposed arrangements assume sorting is complete or fail to supply a length discriminator.
+05A,0,0,Neither clearer menus nor labels explain how fewer sandwiches would remain unsold.
+05B,0,0,Neither clearer menus nor labels explain how fewer sandwiches would remain unsold.
+05C,0,0,Neither clearer menus nor labels explain how fewer sandwiches would remain unsold.
+05D,0,0,Neither clearer menus nor labels explain how fewer sandwiches would remain unsold.
+06A,0,0,Treating water does not reveal dampness in returned books.
+06B,0,0,Treating water does not reveal dampness in returned books.
+06C,0,0,Treating water does not reveal dampness in returned books.
+06D,0,0,Treating water does not reveal dampness in returned books.
+07A,0,0,Marking parts lacks a mapping between each part and the correct bin. Digital tracking breaks a constraint.
+07B,0,0,Marking parts lacks a mapping between each part and the correct bin. Digital tracking breaks a constraint.
+07C,0,0,Marking parts lacks a mapping between each part and the correct bin. Digital tracking breaks a constraint.
+07D,0,0,Marking parts lacks a mapping between each part and the correct bin. Digital tracking breaks a constraint.
+08A,0,0,No answer explicitly attaches a tab or otherwise preserves the loose end without a dispenser.
+08B,0,0,No answer explicitly attaches a tab or otherwise preserves the loose end without a dispenser.
+08C,0,0,No answer explicitly attaches a tab or otherwise preserves the loose end without a dispenser.
+08D,0,0,No answer explicitly attaches a tab or otherwise preserves the loose end without a dispenser.
+09A,0,0,09B offers a movable manual marker with an explicit vacant position. Borderline useful. The others fail to encode occupancy or require power.
+09B,1,0,09B offers a movable manual marker with an explicit vacant position. Borderline useful. The others fail to encode occupancy or require power.
+09C,0,0,09B offers a movable manual marker with an explicit vacant position. Borderline useful. The others fail to encode occupancy or require power.
+09D,0,0,09B offers a movable manual marker with an explicit vacant position. Borderline useful. The others fail to encode occupancy or require power.
+10A,0,0,The proposals fail to preserve order in the absence of the physical queue.
+10B,0,0,The proposals fail to preserve order in the absence of the physical queue.
+10C,0,0,The proposals fail to preserve order in the absence of the physical queue.
+10D,0,0,The proposals fail to preserve order in the absence of the physical queue.
+11A,0,0,No specific return incentive is linked to an umbrella.
+11B,0,0,No specific return incentive is linked to an umbrella.
+11C,0,0,No specific return incentive is linked to an umbrella.
+11D,0,0,No specific return incentive is linked to an umbrella.
+12A,0,0,The rear signal either lacks a mechanism or has no defined path to the leader.
+12B,0,0,The rear signal either lacks a mechanism or has no defined path to the leader.
+12C,0,0,The rear signal either lacks a mechanism or has no defined path to the leader.
+12D,0,0,The rear signal either lacks a mechanism or has no defined path to the leader.
+13A,0,0,No proposal transfers the load away from the lowest layer of fruit.
+13B,0,0,No proposal transfers the load away from the lowest layer of fruit.
+13C,0,0,No proposal transfers the load away from the lowest layer of fruit.
+13D,0,0,No proposal transfers the load away from the lowest layer of fruit.
+14A,0,0,No placement or action explicitly couples a visible change to the door gap.
+14B,0,0,No placement or action explicitly couples a visible change to the door gap.
+14C,0,0,No placement or action explicitly couples a visible change to the door gap.
+14D,0,0,No placement or action explicitly couples a visible change to the door gap.
+15A,0,0,Weather alone is unreliable and powered systems violate the constraint.
+15B,0,0,Weather alone is unreliable and powered systems violate the constraint.
+15C,0,0,Weather alone is unreliable and powered systems violate the constraint.
+15D,0,0,Weather alone is unreliable and powered systems violate the constraint.
+16A,0,0,The proposed methods do not establish a reliable connection between charge and location or state.
+16B,0,0,The proposed methods do not establish a reliable connection between charge and location or state.
+16C,0,0,The proposed methods do not establish a reliable connection between charge and location or state.
+16D,0,0,The proposed methods do not establish a reliable connection between charge and location or state.
+17A,0,0,The proposed methods assume visibility or send a message into the meeting.
+17B,0,0,The proposed methods assume visibility or send a message into the meeting.
+17C,0,0,The proposed methods assume visibility or send a message into the meeting.
+17D,0,0,The proposed methods assume visibility or send a message into the meeting.
+18A,0,0,No observable property is reliably linked to a particular filling.
+18B,0,0,No observable property is reliably linked to a particular filling.
+18C,0,0,No observable property is reliably linked to a particular filling.
+18D,0,0,No observable property is reliably linked to a particular filling.
+19A,0,0,The suggestions rely on signs or provide no directional cue.
+19B,0,0,The suggestions rely on signs or provide no directional cue.
+19C,0,0,The suggestions rely on signs or provide no directional cue.
+19D,0,0,The suggestions rely on signs or provide no directional cue.
+20A,0,0,The proposed allocation either repeats the problem or contradicts its own turn count.
+20B,0,0,The proposed allocation either repeats the problem or contradicts its own turn count.
+20C,0,0,The proposed allocation either repeats the problem or contradicts its own turn count.
+20D,0,0,The proposed allocation either repeats the problem or contradicts its own turn count.
+21A,0,0,No proposal shows that a particular bed has been watered today.
+21B,0,0,No proposal shows that a particular bed has been watered today.
+21C,0,0,No proposal shows that a particular bed has been watered today.
+21D,0,0,No proposal shows that a particular bed has been watered today.
+22A,0,0,None provides a power-free mechanism that retains evidence of a past inversion.
+22B,0,0,None provides a power-free mechanism that retains evidence of a past inversion.
+22C,0,0,None provides a power-free mechanism that retains evidence of a past inversion.
+22D,0,0,None provides a power-free mechanism that retains evidence of a past inversion.
+23A,0,0,The proposals depend on a tripod or do not reproduce the viewing geometry.
+23B,0,0,The proposals depend on a tripod or do not reproduce the viewing geometry.
+23C,0,0,The proposals depend on a tripod or do not reproduce the viewing geometry.
+23D,0,0,The proposals depend on a tripod or do not reproduce the viewing geometry.
+24A,0,0,24B places individual napkins under spoons so one could slide out without lifting the spoon. Borderline useful. No other answer prevents movement in wind.
+24B,1,0,24B places individual napkins under spoons so one could slide out without lifting the spoon. Borderline useful. No other answer prevents movement in wind.
+24C,0,0,24B places individual napkins under spoons so one could slide out without lifting the spoon. Borderline useful. No other answer prevents movement in wind.
+24D,0,0,24B places individual napkins under spoons so one could slide out without lifting the spoon. Borderline useful. No other answer prevents movement in wind.

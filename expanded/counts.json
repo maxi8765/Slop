@@ -1,0 +1,18 @@
+{
+  "rows": 34012,
+  "distinct_clean_nonempty": 30645,
+  "eligible": 30242,
+  "excluded_overlap": 505,
+  "train_posts": 29225,
+  "train_authors": 68,
+  "test_posts": 512,
+  "test_authors": 58,
+  "authors_in_both": 58,
+  "control_paragraphs": 256,
+  "control_articles": 53,
+  "content_tokens": 1858198,
+  "targets": 1887423,
+  "sequences": 7487,
+  "most_prolific": 1755,
+  "median_post_tokens": 43
+}

@@ -1,0 +1,5 @@
+condition,n,useful,nonobvious,both,hit_limit,identical_to_pilot
+base,24,0,0,0,13,24
+minus050,24,0,0,0,13,3
+fine,24,1,0,0,3,0
+random050,24,1,0,0,13,8
