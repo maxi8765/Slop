@@ -114,3 +114,11 @@ Academic data came from [Luca Soldaini and Kyle Lo, peS2o V2](https://huggingfac
 To reconstruct the archives, install `requirements-rebuild.txt` and run `python rebuild/build.py` from the repository root. This downloads the original source files or byte ranges, verifies their hashes and writes only under `data/rebuild`. It compares the contents of all six reconstructed files with the packaged copies. The normal experiment uses the checked-in archives directly.
 
 The model revision is [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28). General language evaluation uses [WikiText-103](https://huggingface.co/datasets/Salesforce/wikitext). The weight change method follows [Ilharco et al., Editing Models with Task Arithmetic](https://arxiv.org/abs/2212.04089).
+
+## Measure runtime before a paid experiment
+
+After setup and `python -m slop fetch`, use `python -m slop.benchmark --usd-hour 5.33` on the GPU. Replace 5.33 with the displayed total hourly price in US dollars. To test only the software on a CPU, add `--tiny --out runs/benchmark-test`. Each invocation needs a new output directory.
+
+The GPU benchmark times six optimiser updates from each source using independent initial weights, four evaluation windows, 64 generated tokens and 100 binary calls. It discards the changed weights. Read `runs/benchmark/timing.json` for timings, peak GPU memory and an extrapolation to the study. The projection excludes setup, model loading, reading and writing vectors, idle time and retries. Answer timing assumes 384 generated tokens per response and extrapolates from a shorter sequence. These are timing samples only. No study answers or ratings are produced.
+
+The process exits when the benchmark finishes. The rental continues until you stop or terminate the Pod. Save the report first.
