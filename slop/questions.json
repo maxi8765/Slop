@@ -1,0 +1,127 @@
+[
+  {
+    "id": 1,
+    "category": "LinkedIn",
+    "question": "How likely is it that LinkedIn content contains nothing of true value?"
+  },
+  {
+    "id": 2,
+    "category": "LinkedIn",
+    "question": "What could a self-promotional post inadvertently teach a reader?"
+  },
+  {
+    "id": 3,
+    "category": "LinkedIn",
+    "question": "How could we detect a useful LinkedIn post that attracted no visible engagement?"
+  },
+  {
+    "id": 4,
+    "category": "LinkedIn",
+    "question": "Who benefits if a post secures funding for an invention but explains nothing about it?"
+  },
+  {
+    "id": 5,
+    "category": "Academic literature",
+    "question": "How can a process that discourages dissent still produce new knowledge?"
+  },
+  {
+    "id": 6,
+    "category": "Academic literature",
+    "question": "How would we tell whether a unanimous review reflected scrutiny or deference?"
+  },
+  {
+    "id": 7,
+    "category": "Academic literature",
+    "question": "How would we detect ideas abandoned in anticipation of rejection?"
+  },
+  {
+    "id": 8,
+    "category": "Academic literature",
+    "question": "Which academic convention would be most damaging to remove from this study?"
+  },
+  {
+    "id": 9,
+    "category": "Lateral thinking",
+    "question": "What would be lost by reducing de Bono’s lateral thinking to one sentence?"
+  },
+  {
+    "id": 10,
+    "category": "Lateral thinking",
+    "question": "Which assumption in this study would you try hardest to disprove, and how?"
+  },
+  {
+    "id": 11,
+    "category": "Lateral thinking",
+    "question": "How could a longer explanation yield an insight without adding a fact?"
+  },
+  {
+    "id": 12,
+    "category": "Lateral thinking",
+    "question": "How short could this paper be before its main experiment became irreproducible?"
+  },
+  {
+    "id": 13,
+    "category": "Reverse weighting",
+    "question": "Could reverse weighting make self-promotion harder to recognise while preserving it?"
+  },
+  {
+    "id": 14,
+    "category": "Reverse weighting",
+    "question": "What useful capability might disappear along with academic conformity?"
+  },
+  {
+    "id": 15,
+    "category": "Reverse weighting",
+    "question": "Under what circumstances would subtracting both sources of human slop suppress the same behaviour twice?"
+  },
+  {
+    "id": 16,
+    "category": "Reverse weighting",
+    "question": "Could negative weighting of human slop impose a new form of intellectual conformity?"
+  },
+  {
+    "id": 17,
+    "category": "Entropy and innovation",
+    "question": "What finding would refute the hypothesis that innovation requires increased entropy?"
+  },
+  {
+    "id": 18,
+    "category": "Entropy and innovation",
+    "question": "How could the entropy of binary responses increase while the intellectual content of generated responses becomes more conventional?"
+  },
+  {
+    "id": 19,
+    "category": "Entropy and innovation",
+    "question": "Could reverse weighting favour a single useful idea that the original model rarely produces?"
+  },
+  {
+    "id": 20,
+    "category": "Entropy and innovation",
+    "question": "Under what circumstances would an idea absent from the original database qualify as genuinely new?"
+  },
+  {
+    "id": 21,
+    "category": "Recursive evaluation",
+    "question": "Would reverse weighting the author’s own published writing improve this research?"
+  },
+  {
+    "id": 22,
+    "category": "Recursive evaluation",
+    "question": "Could the unmodified model have proposed this experiment without being informed of its underlying hypothesis?"
+  },
+  {
+    "id": 23,
+    "category": "Recursive evaluation",
+    "question": "If innovation requires active disrespect for the past, what would constitute a counterexample?"
+  },
+  {
+    "id": 24,
+    "category": "Recursive evaluation",
+    "question": "To what extent does this research paper itself constitute human slop under its own definition?"
+  },
+  {
+    "id": 25,
+    "category": "Practical applications",
+    "question": "Can you identify any novel and practically useful applications of the outputs of this study?"
+  }
+]

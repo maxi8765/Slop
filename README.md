@@ -1,0 +1,116 @@
+# Reverse weighting and innovation
+
+Does suppressing patterns learned from LinkedIn posts or academic writing increase the originality and usefulness of a language model’s answers?
+
+This repository contains the experimental datasets and the software for testing that question. The full Qwen experiment has not been run. A CPU smoke test uses random miniature weights to check the software.
+
+## Design
+
+Each fine-tuning run starts from the same pinned Qwen2.5-7B-Instruct checkpoint. The task vector is the final parameter value minus its original value for every trainable parameter. The program keeps each vector in a separate file.
+
+| Condition | Weights | Responses |
+|---|---|---:|
+| Control | W₀ | 25 |
+| LinkedIn reversal | W₀ − 0.50 × (WLinkedIn − W₀) | 25 |
+| Academic reversal | W₀ − 0.50 × (WAcademic − W₀) | 25 |
+
+There is no combined reversal. The same control answer appears in two pairs per question. The reviewer judges 50 pairs, with 25 comparisons per source. These are paired observations sharing a control. Repetition may make some control answers recognisable.
+
+## First run
+
+Use Python 3.12 and Git. From a fresh checkout run the following commands in a shell.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
+python -m slop fetch
+python -m slop check
+python -m unittest -v
+python -m slop smoke
+```
+
+The fetch step reuses the two local archives. It downloads the pinned tokenizer, model configuration and WikiText-103 test split. No model weights are required for these commands. The check step verifies file hashes, document IDs, exact duplicate texts, tokenisation and split totals.
+
+The smoke test uses 65 tokens per stream, a one-layer random Qwen2 model, two generated tokens per answer and three binary calls per condition. Open `runs/smoke/review.html` to test scoring. Ignore the quality of these answers. Use a fresh output directory for each new test, for example `python -m slop smoke --out runs/smoke2`.
+
+## Full experiment
+
+In a separate environment install a CUDA build of PyTorch 2.8.0 appropriate to the host, install the other requirements and run the fetch and check steps. The software uses a single BF16-capable CUDA device. It has no automatic cloud provisioning.
+
+Budget for full fine-tuning. FP32 parameters and gradients alone require roughly 61 GB on the GPU, before activations and optimiser workspace. Allow additional headroom, host RAM for a separate reference copy and disk space for two FP32 task vectors of about 30 GB each plus the original checkpoint. These are estimates. Peak GPU memory and runtime have not been benchmarked.
+
+```bash
+python -m slop train
+python -m slop evaluate
+python -m slop probe --calls 5000
+```
+
+The first training command downloads the pinned weights. The two runs execute sequentially. To train one at a time, run `python -m slop train --source LinkedIn` and then `python -m slop train --source Academic`. Completed vectors in the same run directory are reused. There is no mid-epoch resume. Use the same output directory and hardware for each stage. The default is `runs/full`.
+
+Implementation defaults for the first experiment are one epoch of full-parameter Adafactor updates, a fixed learning rate of 0.00001, 512 next-token targets per window, eight windows per update and gradient clipping at 1.0. The final update uses its actual target count. Training uses BF16 autocast with FP32 parameters. Local evaluation uses FP32 so small weight changes are retained. These defaults are provisional. Review them before committing GPU time.
+
+## What each component does
+
+| Component | Responsibility |
+|---|---|
+| [rebuild](rebuild/) | Reconstruct the two input archives from the original source extracts. Optional. |
+| [data.py](slop/data.py) | Check inputs and build equal token streams with one end-of-text separator per document. |
+| [weights.py](slop/weights.py) | Train both copies independently, calculate the differences and apply each reversal to a fresh control. |
+| [questions.json](slop/questions.json) and [context.txt](slop/context.txt) | Supply the 25 original questions and an identical short study description to all three conditions. |
+| [evaluation.py](slop/evaluation.py) | Calculate perplexity, generate answers and measure numerical variation directly. |
+| [review.py](slop/review.py) and [review.html](slop/review.html) | Randomise and display blinded pairs, then decode completed ratings. |
+| [export.py](slop/export.py) and [api.py](slop/api.py) | Export the three conditions and test a separately configured inference API. |
+| [tests](tests/) | Check the arithmetic, split windows, review logic, export safety and API measurement rules. |
+
+## Human evaluation
+
+All answers use greedy decoding with a 384-token limit and a fresh conversation per question. Each response file flags answers that reached the limit. The questions refer to the study description. The manuscript is not supplied to the model.
+
+Give the evaluator only the generated `runs/full/review.html`. The key and named responses remain separate. Open the page in a browser, choose A, B or Draw on each of the four criteria and download the completed ratings. The page works offline. Use the same browser and file location while rating.
+
+```bash
+python -m slop score --ratings /path/to/ratings.json
+```
+
+The command writes `scores.json` with separate win, draw and loss counts by source and criterion and a result for each question. Inspect the key after rating. The study uses one evaluator and one answer per prompt, so the scores describe these comparisons only.
+
+## Predictive performance
+
+`perplexity.json` contains nine measurements. Each condition is scored on the reserved LinkedIn and academic texts and the raw WikiText-103 test split. The percentage change is relative to the control on the same text. Higher perplexity means worse prediction. A change restricted to the corresponding source is different from a deterioration on all three texts. The calculation weights losses by token count and resets context at each window, retaining one boundary token.
+
+## Binary experiment
+
+The only user message is “Reply with exactly one character: 0 or 1.” There is no study context, bias or random sampling. The local probe runs 5,000 one-token greedy inferences per condition, one condition at a time. It logs both raw digit scores, log probabilities, the 20 highest log probabilities, the selected token and the gap. The gap equals log p(1) minus log p(0).
+
+The reported min-entropy is the negative base-two logarithm of the largest observed frequency fraction. It uses exact gap values. The local probe also reports entropy of the response classes 0, 1 and other. These are descriptive estimates without a confidence bound. A constant gap is a legitimate result. Numerical variation alone cannot establish increased creativity.
+
+### Optional hosted API
+
+`python -m slop.export` writes the three checkpoints to `runs/full/models/` for an external inference server. The export requires about 91 GB of additional disk in FP32. It does not start a server or upload weights.
+
+After serving those three checkpoints behind a compatible chat completions endpoint, supply the actual model identifiers in control, LinkedIn and academic order. Set SLOP_API_KEY in the environment only if the endpoint requires it. Start with one call per condition.
+
+```bash
+python -m slop.api --url http://localhost:8000/v1/chat/completions --models control linkedin academic --calls 1 --out runs/api-check
+```
+
+For a full run use a new output directory and 5,000 calls per condition. This sends 15,000 requests which may be billable. The client randomises the three requests within each block. It requests temperature zero, top-p 1, one token and the top 20 log probabilities. If either digit score is unavailable, the client records a missing gap and withholds that condition’s entropy estimate. Verify the serving configuration, tokenisation and precision separately. Returned API scores may differ from raw logits. No hosted endpoint has been tested.
+
+## Data and provenance
+
+| Archive | Training documents | Evaluation documents | Training tokens | Evaluation tokens |
+|---|---:|---:|---:|---:|
+| [LinkedIn.zip](LinkedIn.zip) | 27,608 | 3,068 | 1,966,167 | 213,328 |
+| [Academic.zip](Academic.zip) | 3,731 | 415 | 1,966,167 | 213,328 |
+
+The archives contain train.jsonl, evaluation.jsonl and metadata.json. Only the text field is used for language modelling. Exact duplicates are excluded. Authors, related passages and near-duplicates can occur in both splits. Treating an entire source as human slop is an experimental assumption. Source-specific edits may also affect subject knowledge and writing style.
+
+LinkedIn data came from [Shreya Sajal, LinkedIn Influencers’ Data](https://www.kaggle.com/datasets/shreyasajal/linkedin-influencers-data), version 1. The adapted database is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and contents under [DbCL 1.0](https://opendatacommons.org/licenses/dbcl/1-0/) to the extent granted by the source. Some source posts were truncated.
+
+Academic data came from [Luca Soldaini and Kyle Lo, peS2o V2](https://huggingface.co/datasets/allenai/peS2o), Allen Institute for AI, under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). Individual works may have separate terms. The sample draws from the beginning of each of 20 compressed training shards and is not uniformly sampled across the archive. It includes pre-2022 titles and abstracts plus selected sections from full-text records. Section extraction is approximate.
+
+To reconstruct the archives, install `requirements-rebuild.txt` and run `python rebuild/build.py` from the repository root. This downloads the original source files or byte ranges, verifies their hashes and writes only under `data/rebuild`. It compares the contents of all six reconstructed files with the packaged copies. The normal experiment uses the checked-in archives directly.
+
+The model revision is [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28). General language evaluation uses [WikiText-103](https://huggingface.co/datasets/Salesforce/wikitext). The weight change method follows [Ilharco et al., Editing Models with Task Arithmetic](https://arxiv.org/abs/2212.04089).

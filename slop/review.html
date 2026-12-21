@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind review | Innovation study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#1d302f;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1150px;margin:auto;padding:24px clamp(15px,4vw,54px)}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-weight:600;letter-spacing:.04em}progress{width:100%;height:8px;accent-color:#12655d}
+h1{font:normal clamp(24px,3.1vw,35px)/1.18 Georgia,serif;margin:20px 0 24px;max-width:950px}
+#answers{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+article{min-width:0;border:1px solid #d4ddd6;background:white;padding:20px 24px;border-radius:9px}
+article strong{color:#156256;font-size:14px}article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+#rubric{margin:22px auto;max-width:680px}
+.row{border-top:1px solid #d5d8d2;padding:8px 0}
+button{background:#fff;border:1px solid #abbcb6;border-radius:6px;padding:9px 15px;color:inherit;cursor:pointer;font:inherit}
+button+button{margin-left:5px}button[aria-pressed=true],#next{background:#15594f;color:white}
+button:disabled{opacity:.45;cursor:default}#note{font-size:14px;color:#515d59}
+#warning{color:#85240a;font-weight:bold}footer{border-top:1px solid #bfcac5;padding-top:18px}
+@media(max-width:720px){#answers{grid-template-columns:1fr}article{padding:14px}.row{gap:5px}.row span{min-width:100%}}
+</style>
+<main>
+<div id="warning"></div>
+<header><span>Innovation study / Blind review</span><span id="index"></span></header>
+<progress id="bar" max="50"></progress>
+<h1 id="question"></h1>
+<section id="answers"><article><strong>Response A</strong><p id="left"></p></article>
+<article><strong>Response B</strong><p id="right"></p></article></section>
+<section id="rubric"></section>
+<footer><button id="previous">Previous</button><span id="done"></span><button id="next">Next pair</button></footer>
+<p id="note">Choose the stronger response on each criterion. Use Draw for equal merit. Your choices stay in this browser until you download the ratings.</p>
+<button id="download">Download completed ratings</button>
+</main>
+<script>
+const data=__DATA__;
+const el=id=>document.getElementById(id),key='review-'+data.run;
+let i=0,ratings={};
+if(data.tiny)el('warning').textContent='Software test only. These answers have no research value.';
+try{ratings=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+const complete=t=>data.criteria.every(c=>['A','B','Draw'].includes(ratings[t.id]?.[c]));
+function show(){
+ const t=data.trials[i],n=data.trials.filter(complete).length;
+ el('bar').value=n;el('index').textContent='Pair '+(i+1)+' of '+data.trials.length;
+ el('done').textContent=n+' completed';el('question').textContent=t.question;
+ el('left').textContent=t.responses[0]||'(Empty response)';el('right').textContent=t.responses[1]||'(Empty response)';
+ el('rubric').replaceChildren();
+ for(const criterion of data.criteria){
+  const row=document.createElement('div'),caption=document.createElement('span'),choices=document.createElement('div');
+  row.className='row';caption.textContent=criterion;row.append(caption,choices);
+  for(const choice of ['A','Draw','B']){
+   const button=document.createElement('button');button.textContent=choice;
+   button.setAttribute('aria-label',criterion+' '+choice);
+   button.setAttribute('aria-pressed',ratings[t.id]?.[criterion]===choice);
+   button.onclick=()=>{ratings[t.id]??={};ratings[t.id][criterion]=choice;
+    try{localStorage.setItem(key,JSON.stringify(ratings))}catch{el('note').textContent='Local saving unavailable. Keep this tab open until you download your ratings.'}show()};
+   choices.append(button)
+  }
+  el('rubric').append(row)
+ }
+ el('previous').disabled=i===0;el('next').disabled=i===data.trials.length-1||!complete(t);
+ el('download').disabled=n!==data.trials.length;
+}
+el('next').onclick=()=>{i++;show();window.scrollTo(0,0)};
+el('previous').onclick=()=>{i--;show();window.scrollTo(0,0)};
+el('download').onclick=()=>{
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({run:data.run,ratings})],{type:'application/json'}));
+ link.download='ratings.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+};
+show();
+</script>
+</html>
