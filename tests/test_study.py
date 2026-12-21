@@ -51,7 +51,7 @@ class Study(unittest.TestCase):
 
     def test_reviews(self):
         answers = {
-            s: {str(i): {"text": f"{s} {i}"} for i in range(1, 26)} for s in CONDITIONS
+            s: {str(i): {"text": f"{s} {i}", "hit_limit": False} for i in range(1, 26)} for s in CONDITIONS
         }
         trials, key = pairs(answers, random.Random(123))
         self.assertEqual(len(trials), 50)
@@ -64,7 +64,7 @@ class Study(unittest.TestCase):
             )
             for t in these:
                 self.assertIn("Control " + str(i), t["responses"])
-                self.assertEqual(set(t), {"question", "responses", "id"})
+                self.assertEqual(set(t), {"question", "responses", "id", "limited"})
         votes = {
             k: dict.fromkeys(CRITERIA, "A" if v["A"] == "Control" else "B")
             for k, v in key.items()
@@ -80,7 +80,7 @@ class Study(unittest.TestCase):
     def test_escaped_html(self):
         answers = {
             s: {
-                str(i): {"text": "</script><script>bad()</script>"}
+                str(i): {"text": "</script><script>bad()</script>", "hit_limit": True}
                 for i in range(1, 26)
             }
             for s in CONDITIONS
@@ -126,3 +126,56 @@ class Study(unittest.TestCase):
             self.assertEqual(set(observed[i * 3 : i * 3 + 3]), set(CONDITIONS))
         top.pop()
         self.assertIsNone(observation(obj)["gap"])
+
+    def test_signed_coefficients_are_independent(self):
+        from unittest.mock import patch
+        from slop.weights import condition
+
+        def new_base(tiny):
+            layer = torch.nn.Linear(1, 1, bias=False)
+            torch.nn.init.constant_(layer.weight, 0.20)
+            return layer
+
+        with tempfile.TemporaryDirectory() as tmp, patch("slop.weights.base", new_base):
+            cfg = dict(tiny=False, run="test", alpha=-1.0, beta=-1.0)
+            for source, change in [("LinkedIn", 0.06), ("Academic", -0.04)]:
+                save_file({"weight": torch.tensor([[change]])},
+                          str(Path(tmp) / (source + ".safetensors")),
+                          metadata=dict(source=source, run="test", revision=REV))
+            def weight(source):
+                return condition(source, Path(tmp), "cpu", cfg).weight.item()
+            self.assertAlmostEqual(weight("Control"), 0.20)
+            self.assertAlmostEqual(weight("LinkedIn"), 0.14)
+            self.assertAlmostEqual(weight("Academic"), 0.24)
+            cfg["beta"] = -0.5
+            self.assertAlmostEqual(weight("Academic"), 0.22)
+            self.assertAlmostEqual(weight("LinkedIn"), 0.14)
+            cfg["alpha"] = 1.0
+            with self.assertRaises(ValueError):
+                weight("LinkedIn")
+
+    def test_cap_and_padding(self):
+        from unittest.mock import Mock, patch
+        from slop import MAX_ANSWER_TOKENS
+        from slop.data import EOT
+        from slop.evaluation import answers
+
+        self.assertEqual(MAX_ANSWER_TOKENS, 2048)
+        model = Mock()
+        tok = Mock()
+        tok.decode.side_effect = lambda tokens, **kw: str(tokens)
+        items = questions()[:3]
+        model.generate.return_value = torch.tensor([
+            [EOT, 3, 9, 151645, EOT, EOT],
+            [2, 3, 8, 7, 6, EOT],
+            [2, 3, 8, 7, 6, 5],
+        ])
+        with patch("slop.evaluation.questions", return_value=items), patch(
+            "slop.evaluation.prompt", side_effect=[torch.tensor([x]) for x in [[3], [2,3], [2,3]]]
+        ):
+            rows = answers(model, tok, "cpu", 4, 3)
+        self.assertEqual([r["generated_tokens"] for r in rows.values()], [2,4,4])
+        self.assertEqual([r["hit_limit"] for r in rows.values()], [False,False,True])
+        kwargs = model.generate.call_args.kwargs
+        self.assertEqual(kwargs["attention_mask"].tolist(), [[0,1],[1,1],[1,1]])
+        self.assertEqual(kwargs["generation_config"].max_new_tokens, 4)

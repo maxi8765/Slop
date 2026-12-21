@@ -35,7 +35,7 @@ def prompt(tok, text, device):
 
 
 @torch.inference_mode()
-def answers(model, tok, device, limit):
+def answers(model, tok, device, limit, batch_size=1):
     context = (HERE / "context.txt").read_text(encoding="utf8").strip()
     generation = GenerationConfig(
         max_new_tokens=limit,
@@ -47,19 +47,28 @@ def answers(model, tok, device, limit):
         use_cache=True,
     )
     records = {}
-    for q in questions():
-        x = prompt(tok, context + "\n\n" + q["question"], device)
-        seq = model.generate(
-            input_ids=x,
-            attention_mask=torch.ones_like(x),
-            generation_config=generation,
-        )
-        output = seq[0, x.size(1) :].tolist()
-        records[str(q["id"])] = {
-            "text": tok.decode(output, skip_special_tokens=True),
-            "generated_tokens": len(output),
-            "hit_limit": len(output) == limit and output[-1] not in [151645, EOT],
-        }
+    items = questions()
+    for start in range(0, len(items), batch_size):
+        batch = items[start : start + batch_size]
+        inputs = [prompt(tok, context + "\n\n" + q["question"], device)[0] for q in batch]
+        # Left padding keeps every last position on the assistant prefix.
+        width = max(len(x) for x in inputs)
+        ids = inputs[0].new_full((len(batch), width), EOT)
+        mask = torch.zeros_like(ids)
+        for row, x in enumerate(inputs):
+            ids[row, -len(x):] = x
+            mask[row, -len(x):] = 1
+        seq = model.generate(input_ids=ids, attention_mask=mask, generation_config=generation)
+        for q, raw in zip(batch, seq[:, width:].tolist(), strict=True):
+            # A finished row may have padding while longer answers continue.
+            end = next((i + 1 for i, t in enumerate(raw) if t in generation.eos_token_id), None)
+            output = raw[:end]
+            records[str(q["id"])] = {
+                "text": tok.decode(output, skip_special_tokens=True),
+                "generated_tokens": len(output),
+                "hit_limit": end is None and len(output) == limit,
+            }
+        print("Answers generated:", len(records), "of", len(items), flush=True)
     return records
 
 

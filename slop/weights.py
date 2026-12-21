@@ -169,7 +169,11 @@ def apply_delta(model, path, source, run, coefficient):
 def condition(source, out, device, cfg):
     model = base(cfg["tiny"])
     if source != "Control":
-        apply_delta(
-            model, out / (source + ".safetensors"), source, cfg["run"], cfg["reversal"]
-        )
+        # apply_delta subtracts a positive magnitude. Older runs stored it directly.
+        if "reversal" in cfg:
+            magnitude = cfg["reversal"]
+        else:
+            signed = cfg[{"LinkedIn": "alpha", "Academic": "beta"}[source]]
+            magnitude = -signed
+        apply_delta(model, out / (source + ".safetensors"), source, cfg["run"], magnitude)
     return model.eval().to(device)

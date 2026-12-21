@@ -5,6 +5,7 @@ import platform
 import secrets
 from pathlib import Path
 
+from . import MAX_ANSWER_TOKENS
 from .data import (
     COMMIT,
     CONDITIONS,
@@ -37,7 +38,13 @@ def main():
     p.add_argument(
         "--calls", type=int, default=5000, help="Binary calls per condition for probe"
     )
+    p.add_argument("--max-new-tokens", type=int, default=MAX_ANSWER_TOKENS,
+                   help="Safety limit per study answer. Binary probes always use one token.")
+    p.add_argument("--batch-size", type=int, default=1,
+                   help="Independent questions per generation batch. Probes remain serial.")
     args = p.parse_args()
+    if not 1 <= args.max_new_tokens <= 8192 or not 1 <= args.batch_size <= 25:
+        p.error("Use 1 to 8192 new tokens and a batch size of 1 to 25.")
     if args.stage == "fetch":
         # A normal checkout already contains both archives.
         for source in SOURCES:
@@ -91,8 +98,10 @@ def main():
         window=32 if tiny else 512,
         accumulate=2 if tiny else 8,
         lr=1.0e-4 if tiny else 1.0e-5,
-        reversal=0.5,
-        max_new_tokens=2 if tiny else 384,
+        alpha=-1.0,
+        beta=-1.0,
+        max_new_tokens=2 if tiny else args.max_new_tokens,
+        batch_size=args.batch_size,
         hardware=platform.machine() if tiny else torch.cuda.get_device_name(),
         torch=str(torch.__version__),
         transformers=transformers.__version__,
@@ -108,7 +117,7 @@ def main():
         require(not tiny, "Use a fresh --out for each smoke test")
         existing = read(path)
         require(
-            all(existing[k] == v for k, v in config.items()),
+            all(existing.get(k) == v for k, v in config.items()),
             "Run settings changed. Use a new --out.",
         )
         config = existing
@@ -155,7 +164,11 @@ def main():
                 metrics[source][ref] = result
                 baseline = metrics["Control"][ref]["perplexity"]
                 result["percent_change"] = 100 * (result["perplexity"] / baseline - 1)
-            by_source[source] = answers(net, tok, device, config["max_new_tokens"])
+            by_source[source] = answers(
+                net, tok, device, config["max_new_tokens"], config["batch_size"]
+            )
+            capped = sum(row["hit_limit"] for row in by_source[source].values())
+            print(source, "answers reaching the safety limit:", capped, flush=True)
             save(out / (source + "-responses.json"), by_source[source])
         if do_probe:
             probes[source] = probe(

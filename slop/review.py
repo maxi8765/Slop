@@ -31,6 +31,7 @@ def pairs(answers, rng):
                 "id": code,
                 "question": q["question"],
                 "responses": [answers[s][str(q["id"])]["text"] for s in order],
+                "limited": [answers[s][str(q["id"])]["hit_limit"] for s in order],
             }
         )
         private[code] = dict(question=q["id"], source=source, A=order[0], B=order[1])

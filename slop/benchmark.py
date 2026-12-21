@@ -9,6 +9,7 @@ from pathlib import Path
 import torch
 from transformers import AutoTokenizer, GenerationConfig
 
+from . import MAX_ANSWER_TOKENS
 from .data import EOT, MODEL, REV, SOURCES, prepare, require, save
 from .evaluation import HERE, perplexity, probe, prompt, questions
 from .weights import base, fit
@@ -145,7 +146,9 @@ def main():
         * window_seconds
         / 3600
     )
-    hours["generation_at_384_tokens"] = 75 * 384 * answer_seconds / length / 3600
+    hours[f"serial_generation_at_{MAX_ANSWER_TOKENS}_tokens"] = (
+        75 * MAX_ANSWER_TOKENS * answer_seconds / length / 3600
+    )
     hours["binary"] = 15000 * probe_seconds / 3600
     report["projected_compute_hours"] = hours
     if args.usd_hour:
