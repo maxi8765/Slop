@@ -77,6 +77,8 @@ LABEL=half ALPHA=0.5 BETA=0.5 WIKI=1 bash run_study.sh /workspace/slop-qlora
 
 To enable those checks on the primary run use WIKI=1 from the outset. Higher perplexity indicates worse prediction on that text. There is no automatic threshold. Any changes to the coefficients after viewing results should be reported as exploratory. Regenerating answers still requires inference.
 
+For an unattended run, use [pod.sh](pod.sh) as the Pod start command with a volume mounted at /workspace. It runs the grid below, logs to /workspace/run.log and stops the Pod when finished or after six hours. Set the Pod's own automatic stop as a backup.
+
 ### Using the fine-tuned models elsewhere
 
 The script also saves each adapter as LinkedIn-peft.zip and Academic-peft.zip, in the standard PEFT layout. Loading one on the pinned Qwen model gives the fine-tuned version, which has learned the style rather than had it subtracted. Unzip it and use:
