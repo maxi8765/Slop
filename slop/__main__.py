@@ -22,6 +22,7 @@ from .data import (
     save,
     sha,
 )
+from .sweep import GRID, assemble, sweep
 
 
 def record(path, config, identifier):
@@ -148,7 +149,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "stage",
-        choices=("fetch", "check", "smoke", "train", "evaluate", "judge", "score"),
+        choices=(
+            "fetch",
+            "check",
+            "smoke",
+            "train",
+            "evaluate",
+            "sweep",
+            "assemble",
+            "judge",
+            "score",
+        ),
     )
     p.add_argument("--data", type=Path, default=Path("data"))
     p.add_argument("--adapters", type=Path)
@@ -160,6 +171,17 @@ def main():
     )
     p.add_argument(
         "--beta", type=float, default=1.0, help="Subtracted academic magnitude"
+    )
+    p.add_argument(
+        "--grid",
+        type=float,
+        nargs="+",
+        default=GRID,
+        help="Reversal strengths used for both sources in a sweep",
+    )
+    p.add_argument("--sweep", type=Path, default=Path("runs/sweep"))
+    p.add_argument(
+        "--tiny", action="store_true", help="Software test of a sweep on CPU"
     )
     p.add_argument("--random-seed", type=int, default=719)
     p.add_argument(
@@ -178,7 +200,9 @@ def main():
     )
     p.add_argument("--with-judges", action="store_true")
     args = p.parse_args()
-    tiny = args.stage == "smoke"
+    tiny = args.stage == "smoke" or (args.tiny and args.stage == "sweep")
+    if args.stage == "sweep":
+        args.out = args.out or args.sweep
     args.out = args.out or Path("runs/smoke" if tiny else "runs/main")
     args.adapters = args.adapters or (
         args.out.parent / (args.out.name + "-adapters")
@@ -198,6 +222,15 @@ def main():
     )
     if args.stage == "fetch":
         fetch(args.data, args.wiki)
+        return
+    require(
+        list(args.grid) == sorted(set(args.grid))
+        and 0 < args.grid[0]
+        and args.grid[-1] <= 1,
+        "Grid values must be increasing, unique and in (0,1]",
+    )
+    if args.stage == "assemble":
+        assemble(args.sweep, args.out, args.alpha, args.beta, record)
         return
     if args.stage in ("judge", "score"):
         cfg = read(args.out / "run.json")
@@ -244,7 +277,7 @@ def main():
     root = args.adapters
     root.mkdir(parents=True, exist_ok=True)
     path = root / "fit.json"
-    if args.stage == "evaluate":
+    if args.stage in ("evaluate", "sweep") and not tiny:
         require(path.exists(), "Train both adapters first")
     rank = args.rank or (read(path)["rank"] if path.exists() else 16)
     cfg = record(
@@ -290,7 +323,10 @@ def main():
                 torch.cuda.empty_cache()
         if not tiny:
             return
-    measure(args, streams, cfg, tiny)
+    if args.stage == "sweep":
+        sweep(args, streams, cfg, tiny, record)
+    else:
+        measure(args, streams, cfg, tiny)
 
 
 if __name__ == "__main__":

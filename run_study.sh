@@ -46,6 +46,17 @@ for source in LinkedIn Academic; do
         backup "$source"
     fi
 done
+if [[ -n ${GRID:-} ]]; then
+    # Each finished grid point is written straight to the persistent directory,
+    # so an interrupted sweep resumes from the next point.
+    read -ra grid <<< "$GRID"
+    python -m slop sweep --adapters "$work/adapters" --out "$dest/$name" \
+        --grid "${grid[@]}" --batch-size "${BATCH:-1}" \
+        --max-new-tokens "${LIMIT:-2048}" "${opts[@]}"
+    rm -rf -- "$work"
+    echo "Saved every grid point in $dest/$name"
+    exit 0
+fi
 python -m slop evaluate --adapters "$work/adapters" --out "$work/$name" \
     --alpha "${ALPHA:-1}" --beta "${BETA:-1}" --max-new-tokens "${LIMIT:-2048}" "${opts[@]}"
 cp "$dest/revision.txt" "$work/$name/"

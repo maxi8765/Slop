@@ -92,6 +92,28 @@ def fetch(root, wiki=False):
         file.write_bytes(payload)
 
 
+def cut_expressions(text):
+    """Remove inline equalities such as (p = 0.01) and keep the surrounding prose."""
+
+    def bracket(match):
+        if not re.search("[=≈≡]", match[0]):
+            return match[0]
+        inner = match[0][1:-1]
+        kept = [s for s in re.split(r"(?<=[,;])\s", inner) if not re.search("[=≈≡]", s)]
+        kept = " ".join(kept).strip(" ,;")
+        return match[0][0] + kept + match[0][-1] if kept else " "
+
+    text = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", bracket, text)
+    # Outside brackets, drop the term on each side but keep closing punctuation.
+    text = re.sub(
+        r"(?:[^\s()\[\]=≈≡]+\s*)?[=≈≡]+\s*(?:[-−+±~<>≤≥]\s+)?"
+        r"(?:[^\s()\[\]=≈≡]*[^\s()\[\]=≈≡.,;:])?",
+        " ",
+        text,
+    )
+    return re.sub(r"\s+([.,;:])(?=\s|$)", r"\1", text)
+
+
 def academic_text(row, bounds):
     require(1000 <= row["year"] < 2022, "Invalid paper date")
     text = row["text"]
@@ -106,12 +128,13 @@ def academic_text(row, bounds):
         r"(?i)\b(?:acknowledg[e]?ments|supplementary materials?|bibliography|references)\s*:",
         text,
     )[0]
-    text = re.sub(r"\$[^$]{1,500}\$|\\\(.*?\\\)|\\\[.*?\\\]", " ", text)
+    text = re.sub(r"\$(?!\d[\d,.]*(?:[kmb]|bn)?(?:[\s).,;\]]|$))[^$]{1,500}\$|\\\(.*?\\\)|\\\[.*?\\\]", " ", text)
+    # Raw LaTeX and flattened tables cannot be cut cleanly, so drop those few records.
     if re.search(
-        r"\\(?:begin|frac|sum|int|sqrt)\b|\b[Tt]able\s+\d+[.:]|[∑∫∏]|\S\s*[=≈≡]\s*\S",
-        text,
+        r"\\(?:begin|frac|sum|int|sqrt)\b|\b[Tt]able\s+\d+[.:]|[∑∫∏]", text
     ):
         return ""
+    text = cut_expressions(text)
     return " ".join(text.split())
 
 

@@ -25,13 +25,13 @@ The random matrices have the same factor shapes as the combined update, includin
 | Source | Training documents | Training tokens | Held-out documents | Held-out tokens |
 |---|---:|---:|---:|---:|
 | LinkedIn | 9,078 | 1,000,046 | 255 | 32,142 |
-| Academic | 2,803 | 1,000,046 | 81 | 32,142 |
+| Academic | 2,582 | 1,000,046 | 83 | 32,142 |
 
 The original archives below remain intact. The program checks each file and reconstitutes these smaller samples using the pinned Qwen tokeniser. Each whole document contributes one end-of-text separator. Training and evaluation use the pre-existing disjoint document pools. Authors may overlap. There is no merit filter.
 
 A uniform draw of 10,000 posts from the training archive would average about 712,000 tokens. To reach one million within the post-count range, the program samples without replacement with probability proportional to token count at each draw. Longer posts are therefore overrepresented. It reshuffles the selected posts for training. The academic sample is shuffled and the final whole documents are selected to match the LinkedIn token total exactly. Training uses seed 73 and evaluation uses seed 74.
 
-Only the post body is modelled. LinkedIn dates rely on the 2021 source release. The academic sample uses pre-2022 records. The original full-text extracts also included discussions and conclusions. The [section boundaries](slop/sections.json) were reconstructed against all 885 original full-text records in the two splits. Only the first two blocks, treated as title and abstract, and recognised introduction text are eligible. Records from the abstract collection use the supplied title and abstract. Section detection, language classification, metadata and formula removal are heuristic. No manual check certifies every record.
+Only the post body is modelled. LinkedIn dates rely on the 2021 source release. The academic sample uses pre-2022 records. The original full-text extracts also included discussions and conclusions. The [section boundaries](slop/sections.json) were reconstructed against all 885 original full-text records in the two splits. Only the first two blocks, treated as title and abstract, and recognised introduction text are eligible. Records from the abstract collection use the supplied title and abstract. Inline equalities such as (p = 0.01) are cut and the rest of the paper is kept. The eight training records with raw LaTeX, integral or sum signs, or flattened tables are dropped. Section detection, language classification, metadata and formula removal are heuristic. No manual check certifies every record.
 
 [Sample checksums](slop/sample.json) cover the ordered token streams as little-endian signed 64-bit integers. The check command writes document IDs, counts and hashes to data/sample-ids.json. The training archive audit includes the same information.
 
@@ -72,6 +72,24 @@ LABEL=half ALPHA=0.5 BETA=0.5 WIKI=1 bash run_study.sh /workspace/slop-qlora
 ```
 
 To enable those checks on the primary run use WIKI=1 from the outset. Higher perplexity indicates worse prediction on that text. There is no automatic threshold. Any changes to the coefficients after viewing results should be reported as exploratory. Regenerating answers still requires inference.
+
+### Alpha and beta grid
+
+The two adapters are trained once and reused at every reversal strength. This stores answers for every combination of the listed values and scores nothing.
+
+```bash
+GRID="0.2 0.5 0.8 1" BATCH=10 WIKI=1 LABEL=grid bash run_study.sh /workspace/slop-qlora
+```
+
+Four values give 41 conditions of 30 answers, 1,230 in all: the unmodified control, four LinkedIn-only, four academic-only, sixteen combined edits and a random control matched to each combined edit. Every condition uses the same batch size. Each finished condition is written straight to /workspace/slop-qlora/grid, and rerunning the same command resumes from the next one.
+
+To score a stored point later, build its blinded review on any machine. This needs no GPU. Then follow the blinded evaluation steps below with the same --out.
+
+```bash
+python -m slop assemble --sweep grid --alpha 0.5 --beta 0.8 --out runs/a05-b08
+```
+
+Choosing which points to score after viewing answers or perplexity makes that comparison exploratory.
 
 For individual stages on a local filesystem use the following commands.
 

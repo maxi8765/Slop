@@ -6,7 +6,15 @@ from unittest.mock import patch
 
 import torch
 
-from slop.data import CONDITIONS, EDITS, academic_text, read, save, windows
+from slop.data import (
+    CONDITIONS,
+    EDITS,
+    academic_text,
+    cut_expressions,
+    read,
+    save,
+    windows,
+)
 from slop.evaluation import question_prompt, questions
 from slop.judges import ballot, families, judge
 from slop.review import CRITERIA, reconcile, score, tally, verify_review, write_review
@@ -150,6 +158,43 @@ class Study(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             reconcile({}, {})
+
+    def test_expressions_are_cut_and_prose_kept(self):
+        for text, expected in (
+            ("Shorter stay (2.3 days, p = 0.008). Next", "Shorter stay (2.3 days). Next"),
+            ("Of patients (n = 193) who", "Of patients who"),
+            ("The ratio was x = 4.5. Next", "The ratio was. Next"),
+            ("Kept (see text) as is.", "Kept (see text) as is."),
+        ):
+            self.assertEqual(" ".join(cut_expressions(text).split()), expected)
+
+    def test_currency_is_not_a_formula(self):
+        row = dict(year=2019, id="p", source="s2ag")
+        for text, expected in (
+            ("Cost $9,904 (US $6,686) and later $10,236 each", None),
+            ("Let $x_i$ vary and $3$ stay", "Let vary and stay"),
+        ):
+            self.assertEqual(academic_text({**row, "text": text}, {}), expected or text)
+
+    def test_sweep_covers_grid_and_matches_edits(self):
+        from slop.sweep import factors_for, points, stem
+
+        names = [stem(*p) for p in points((0.2, 0.5, 0.8, 1.0))]
+        self.assertEqual((len(names), len(set(names))), (41, 41))
+        torch.manual_seed(3)
+        l, r = [{"m": (torch.randn(2, 5), torch.randn(4, 2))} for _ in range(2)]
+        full = edits(l, r, 0.5, 0.2, 11)
+        for name, (a, b, random) in dict(
+            LinkedIn=(0.5, 0, False),
+            Academic=(0, 0.2, False),
+            Combined=(0.5, 0.2, False),
+            Random=(0.5, 0.2, True),
+        ).items():
+            for x, y in zip(
+                full[name]["m"], factors_for(l, r, a, b, 11, random)["m"], strict=True
+            ):
+                torch.testing.assert_close(x, y)
+        self.assertEqual(factors_for(l, r, 0, 0, 11), {})
 
     def test_ballot_formats(self):
         votes = dict(zip(CRITERIA, ["A", "B", "Draw"]))
