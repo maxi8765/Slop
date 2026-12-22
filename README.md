@@ -56,7 +56,11 @@ The smoke test runs the entire comparison and review workflow with a random mini
 
 The target environment is one RunPod Secure Cloud RTX 4090 with 24 GB VRAM. Actual cost and peak memory require measurement. The scripts do not create, rent or stop a Pod. Check the current rental rate and configure an independent automatic stop before starting a paid run. Use a CUDA environment with the pinned packages, local scratch space for the model cache and a persistent destination for results. The model download is about 15 GB, so allow at least 40 GB of free container disk. Run the script inside tmux so a dropped terminal does not stop it.
 
+The pinned bitsandbytes has no build for every CUDA version, so a virtual environment is safer than the packages in a Pod image.
+
 ```bash
+python3 -m venv /root/venv
+source /root/venv/bin/activate
 python -m pip install -r requirements.txt
 bash run_study.sh /workspace/slop-qlora
 ```
