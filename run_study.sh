@@ -13,12 +13,12 @@ if [[ -e "$dest/revision.txt" ]]; then
 else
   echo "$rev" > "$dest/revision.txt"
 fi
+name=${LABEL:-main}
+[[ "$name" =~ ^[a-zA-Z0-9_-]+$ && ! "$name" =~ ^(adapters|LinkedIn|Academic)$ ]] || { echo "Invalid LABEL $name."; exit 1; }
+[[ ! -e "$dest/$name.zip" ]] || { echo "$dest/$name.zip already exists. Set a new LABEL."; exit 1; }
 # Use local scratch for atomic writes, then verify every persistent copy.
 work=$(mktemp -d)
 echo "Local scratch directory is $work"
-name=${LABEL:-main}
-[[ "$name" =~ ^[a-zA-Z0-9_-]+$ && ! -e "$dest/$name.zip" ]]
-[[ "$name" != adapters && "$name" != LinkedIn && "$name" != Academic ]]
 backup() {
     local name=$1
     (cd "$work/$name" && python -m zipfile -c "$work/$name.zip" ./*)

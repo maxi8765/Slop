@@ -54,7 +54,7 @@ The smoke test runs the entire comparison and review workflow with a random mini
 
 ## GPU run
 
-The target environment is one RunPod Secure Cloud RTX 4090 with 24 GB VRAM. Actual cost and peak memory require measurement. The scripts do not create, rent or stop a Pod. Check the current rental rate and configure an independent automatic stop before starting a paid run. Use a CUDA environment with the pinned packages, local scratch space for the model cache and a persistent destination for results.
+The target environment is one RunPod Secure Cloud RTX 4090 with 24 GB VRAM. Actual cost and peak memory require measurement. The scripts do not create, rent or stop a Pod. Check the current rental rate and configure an independent automatic stop before starting a paid run. Use a CUDA environment with the pinned packages, local scratch space for the model cache and a persistent destination for results. The model download is about 15 GB, so allow at least 40 GB of free container disk. Run the script inside tmux so a dropped terminal does not stop it.
 
 ```bash
 python -m pip install -r requirements.txt

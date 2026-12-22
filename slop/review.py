@@ -45,10 +45,10 @@ def write_review(out, answers, cfg):
         rubric=RUBRIC,
         run=cfg["run"],
         tiny=cfg["tiny"],
-        context=(HERE / "context.txt").read_text().strip(),
+        context=(HERE / "context.txt").read_text(encoding="utf8").strip(),
         core=[t["id"] for t in trials if key[t["id"]]["question"] <= 25],
     )
-    template = (HERE / "review.html").read_text()
+    template = (HERE / "review.html").read_text(encoding="utf8")
     safe = json.dumps(payload, ensure_ascii=True).replace("<", "\\u003c")
     html = template.replace("__DATA__", safe)
     # Bind both the private key and the review to this particular response set.

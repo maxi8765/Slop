@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ import torch
 
 from slop.data import CONDITIONS, EDITS, academic_text, read, save, windows
 from slop.evaluation import question_prompt, questions
-from slop.judges import families, judge
+from slop.judges import ballot, families, judge
 from slop.review import CRITERIA, reconcile, score, tally, verify_review, write_review
 from slop.weights import Adapter, Merger, base, edits, norm, projections
 
@@ -149,6 +150,15 @@ class Study(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             reconcile({}, {})
+
+    def test_ballot_formats(self):
+        votes = dict(zip(CRITERIA, ["A", "B", "Draw"]))
+        text = json.dumps(votes)
+        for content in (text, f"```json\n{text}\n```", f"```\n{text}\n```\n"):
+            self.assertEqual(ballot(content), votes)
+        for content in ("", "A", f"My ballot is {text}", "```json\n{}\n```"):
+            with self.assertRaises(ValueError):
+                ballot(content)
 
     def test_judge_gates(self):
         for ids in (
