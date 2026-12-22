@@ -157,6 +157,7 @@ def main():
             "evaluate",
             "sweep",
             "assemble",
+            "export",
             "judge",
             "score",
         ),
@@ -231,6 +232,12 @@ def main():
     )
     if args.stage == "assemble":
         assemble(args.sweep, args.out, args.alpha, args.beta, record)
+        return
+    if args.stage == "export":
+        from .export import export
+
+        for s in SOURCES if not args.source else (args.source,):
+            export(args.adapters, s, read(args.adapters / "fit.json"), args.out)
         return
     if args.stage in ("judge", "score"):
         cfg = read(args.out / "run.json")

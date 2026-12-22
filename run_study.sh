@@ -45,6 +45,11 @@ for source in LinkedIn Academic; do
         cp "$dest/revision.txt" "$work/adapters/"{fit.json,archive_audit.json,"$source".*} "$work/$source/"
         backup "$source"
     fi
+    if [[ ! -f "$dest/$source-peft.zip" ]]; then
+        python -m slop export --source "$source" --adapters "$work/adapters" --out "$work/export"
+        mv "$work/export/$source" "$work/$source-peft"
+        backup "$source-peft"
+    fi
 done
 if [[ -n ${GRID:-} ]]; then
     # Each finished grid point is written straight to the persistent directory,

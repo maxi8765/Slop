@@ -73,6 +73,24 @@ LABEL=half ALPHA=0.5 BETA=0.5 WIKI=1 bash run_study.sh /workspace/slop-qlora
 
 To enable those checks on the primary run use WIKI=1 from the outset. Higher perplexity indicates worse prediction on that text. There is no automatic threshold. Any changes to the coefficients after viewing results should be reported as exploratory. Regenerating answers still requires inference.
 
+### Using the fine-tuned models elsewhere
+
+The script also saves each adapter as LinkedIn-peft.zip and Academic-peft.zip, in the standard PEFT layout. Loading one on the pinned Qwen model gives the fine-tuned version, which has learned the style rather than had it subtracted. Unzip it and use:
+
+```python
+from peft import PeftModel
+from transformers import AutoModelForCausalLM
+
+base = AutoModelForCausalLM.from_pretrained(
+    "Qwen/Qwen2.5-7B-Instruct",
+    revision="a09a35458c702b33eeacc393d103063234e8bc28",
+    dtype="auto",
+)
+model = PeftModel.from_pretrained(base, "LinkedIn-peft")
+```
+
+Call model.merge_and_unload() followed by save_pretrained() for a standalone copy of about 15 GB. PEFT is not needed for the study itself.
+
 ### Alpha and beta grid
 
 The two adapters are trained once and reused at every reversal strength. This stores answers for every combination of the listed values and scores nothing.

@@ -196,6 +196,26 @@ class Study(unittest.TestCase):
                 torch.testing.assert_close(x, y)
         self.assertEqual(factors_for(l, r, 0, 0, 11), {})
 
+    def test_peft_export_layout(self):
+        from slop.export import export
+
+        fit = dict(rank=2, targets=["q_proj", "v_proj"])
+        name = "model.layers.0.self_attn.q_proj"
+        a, b = torch.randn(2, 5), torch.randn(4, 2)
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch("slop.export.load_adapter", return_value={name: (a, b)}),
+            patch("builtins.print"),
+        ):
+            export(d, "LinkedIn", fit, d)
+            from safetensors.torch import load_file
+
+            t = load_file(Path(d) / "LinkedIn/adapter_model.safetensors")
+            cfg = read(Path(d) / "LinkedIn/adapter_config.json")
+        self.assertTrue(torch.equal(t[f"base_model.model.{name}.lora_A.weight"], a))
+        self.assertTrue(torch.equal(t[f"base_model.model.{name}.lora_B.weight"], b))
+        self.assertEqual(cfg["lora_alpha"], cfg["r"])
+
     def test_ballot_formats(self):
         votes = dict(zip(CRITERIA, ["A", "B", "Draw"]))
         text = json.dumps(votes)
