@@ -5,6 +5,8 @@ dest=${1:?Supply a persistent results directory}
 mkdir -p "$dest"
 dest=$(realpath "$dest")
 export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+# Pod images may enable hf_transfer, which is not among the pinned packages.
+export HF_HUB_ENABLE_HF_TRANSFER=0
 opts=()
 if [[ ${WIKI:-0} == 1 ]]; then opts+=(--wiki); fi
 rev=$(git rev-parse HEAD)
