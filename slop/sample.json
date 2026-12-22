@@ -1,0 +1,22 @@
+{
+  "LinkedIn/train": {
+    "documents": 9078,
+    "tokens": 1000046,
+    "sha256": "3944eed2b1ac676a3ea0d0dcb75e8a638c2644f9f222f622861000b2ddb5e7d7"
+  },
+  "LinkedIn/evaluation": {
+    "documents": 255,
+    "tokens": 32142,
+    "sha256": "875812da7f8b179871fbc4c979d070b4eba919dd5f8de644b2df6b734f066441"
+  },
+  "Academic/train": {
+    "documents": 2803,
+    "tokens": 1000046,
+    "sha256": "a13aff3b9a97f3e482561b5f4ad2bb62e6c6b7d58e35e1bed759b1ac8f835b62"
+  },
+  "Academic/evaluation": {
+    "documents": 81,
+    "tokens": 32142,
+    "sha256": "ecb0dea20e6706b5d44d6cdf93f8f2bcf69cdb597d447cea8212ee0e9ba59fb3"
+  }
+}

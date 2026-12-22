@@ -1,106 +1,116 @@
 # Reverse weighting and innovation
 
-Does suppressing patterns learned from LinkedIn posts or academic writing increase the originality and usefulness of a language model’s answers?
+This repository implements an exploratory study of whether subtracting learned patterns of LinkedIn or academic writing changes the novelty, substance and utility of model responses. The manuscript, human ratings, generated answers and private answer key are excluded from the repository.
 
-This repository contains the experimental datasets and the software for testing that question. The earlier [half-strength run](https://github.com/maxi8765/Slop/tree/7ee704c19cfa675f84015d0a1d2e3eaa84a13983) reached its 384-token limit in 74 of 75 answers. This revision uses full reversal and longer answers. A CPU smoke test uses random miniature weights to check the software.
+The [previous implementation](https://github.com/maxi8765/Slop/tree/fb5f0566a03478aaa657facf18be59b4c6601571) used full-parameter training. The revised study uses QLoRA. Previous results and ratings must remain separate. The repeated binary entropy experiment is omitted.
 
-## Design
+## Study design
 
-Each fine-tuning run starts from the same pinned Qwen2.5-7B-Instruct checkpoint. The task vector is the final parameter value minus its original value for every trainable parameter. The program keeps each vector in a separate file.
+One Qwen2.5-7B-Instruct checkpoint supplies the base weights. Each source is used to fit its own low-rank adapter. The update in each selected projection is Δ = B × A, with unit scaling. Positive α and β are magnitudes subtracted from the base, so setting either to 1 gives a signed coefficient of −1.
 
-| Condition | Weights | Responses |
+| Condition | Change relative to the same base | Answers |
 |---|---|---:|
-| Control | W₀ | 25 |
-| LinkedIn reversal | W₀ − 1.00 × (WLinkedIn − W₀) | 25 |
-| Academic reversal | W₀ − 1.00 × (WAcademic − W₀) | 25 |
+| Original | None | 30 |
+| LinkedIn | −αΔL | 30 |
+| Academic | −βΔA | 30 |
+| Combined | −αΔL − βΔA | 30 |
+| Random | Random low-rank change matched to the combined edit | 30 |
 
-In signed notation the LinkedIn edit is W₀ + αΔLinkedIn with α = −1 and the academic edit is W₀ + βΔAcademic with β = −1. Each edit starts from W₀. There is no combined reversal. The same control answer appears in two pairs per question. The reviewer judges 50 pairs, with 25 comparisons per source. These are paired observations sharing a control. Repetition may make some control answers recognisable.
+The primary run uses α = β = 1. Each condition starts with the original projection weights. Concatenating factors along the rank dimension implements the sum without cross terms. A single random direction cannot match several unequal norms. The combined edit is the reference because it tests both sources together. The separate reversals have different magnitudes and no individual magnitude-matched random controls.
 
-## First run
+The random matrices have the same factor shapes as the combined update, including twice the individual rank. Both factors use independent Gaussian draws. Seed 719 fixes the direction. The software matches the Euclidean norm of the flattened weight changes across all edited layers using the full matrix products, including overlap between sources. It records the intended and realised norms and rejects relative discrepancies above 0.0001 after merging. A single random direction gives limited evidence about the effects of arbitrary perturbations.
 
-Use Python 3.12 and Git. From a fresh checkout run the following commands in a shell.
+## Experimental inputs
+
+| Source | Training documents | Training tokens | Held-out documents | Held-out tokens |
+|---|---:|---:|---:|---:|
+| LinkedIn | 9,078 | 1,000,046 | 255 | 32,142 |
+| Academic | 2,803 | 1,000,046 | 81 | 32,142 |
+
+The original archives below remain intact. The program checks each file and reconstitutes these smaller samples using the pinned Qwen tokeniser. Each whole document contributes one end-of-text separator. Training and evaluation use the pre-existing disjoint document pools. Authors may overlap. There is no merit filter.
+
+A uniform draw of 10,000 posts from the training archive would average about 712,000 tokens. To reach one million within the post-count range, the program samples without replacement with probability proportional to token count at each draw. Longer posts are therefore overrepresented. It reshuffles the selected posts for training. The academic sample is shuffled and the final whole documents are selected to match the LinkedIn token total exactly. Training uses seed 73 and evaluation uses seed 74.
+
+Only the post body is modelled. LinkedIn dates rely on the 2021 source release. The academic sample uses pre-2022 records. The original full-text extracts also included discussions and conclusions. The [section boundaries](slop/sections.json) were reconstructed against all 885 original full-text records in the two splits. Only the first two blocks, treated as title and abstract, and recognised introduction text are eligible. Records from the abstract collection use the supplied title and abstract. Section detection, language classification, metadata and formula removal are heuristic. No manual check certifies every record.
+
+[Sample checksums](slop/sample.json) cover the ordered token streams as little-endian signed 64-bit integers. The check command writes document IDs, counts and hashes to data/sample-ids.json. The training archive audit includes the same information.
+
+## Setup and local checks
+
+Use Python 3.12. Install the appropriate PyTorch 2.8.0 build for your hardware before installing the pinned dependencies. A CPU test can use the following commands from the repository root.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
+python -m unittest -v
 python -m slop fetch
 python -m slop check
-python -m unittest -v
-python -m slop smoke
+python -m slop smoke --batch-size 5
 ```
 
-The fetch step reuses the two local archives. It downloads the pinned tokenizer, model configuration and WikiText-103 test split. No model weights are required for these commands. The check step verifies file hashes, document IDs, exact duplicate texts, tokenisation and split totals.
+The smoke test runs the entire comparison and review workflow with a random miniature network, 65 tokens per stream and a two-token answer limit. These outputs have no research value. A separate unit test exercises actual NF4 layers on a tiny model. Other tests use simulated judges and check both answer orders. Unit tests do not call commercial APIs.
 
-The smoke test uses 65 tokens per stream, a one-layer random Qwen2 model, two generated tokens per answer and three binary calls per condition. Open `runs/smoke/review.html` to test scoring. Ignore the quality of these answers. Use a fresh output directory for each new test, for example `python -m slop smoke --out runs/smoke2`.
+## GPU run
 
-## Full experiment
-
-In a separate environment install a CUDA build of PyTorch 2.8.0 appropriate to the host, install the other requirements and run the fetch and check steps. The software uses a single BF16-capable CUDA device. It has no automatic cloud provisioning.
-
-Budget for full fine-tuning. FP32 parameters and gradients alone require roughly 61 GB on the GPU, before activations and optimiser workspace. Allow additional headroom, host RAM for a separate reference copy and disk space for two FP32 task vectors of about 30 GB each plus the original checkpoint. These are estimates. Actual memory and runtime depend on the GPU and generation settings.
+The target environment is one RunPod Secure Cloud RTX 4090 with 24 GB VRAM. Actual cost and peak memory require measurement. The scripts do not create, rent or stop a Pod. Check the current rental rate and configure an independent automatic stop before starting a paid run. Use a CUDA environment with the pinned packages, local scratch space for the model cache and a persistent destination for results.
 
 ```bash
-python -m slop train
-python -m slop evaluate
-python -m slop probe --calls 5000
+python -m pip install -r requirements.txt
+bash run_study.sh /workspace/slop-qlora
 ```
 
-The first training command downloads the pinned weights. The two runs execute sequentially. To train one at a time, run `python -m slop train --source LinkedIn` and then `python -m slop train --source Academic`. Completed vectors in the same run directory are reused. There is no mid-epoch resume. Use the same output directory and hardware for each stage. The default is `runs/full`.
+The script verifies the data, saves each adapter in a separate archive with the training log and verifies the persisted copy before proceeding. The two archives named LinkedIn.zip and Academic.zip inside the results directory contain adapters. The files of the same names at the repository root are source datasets. Keep the results directory separate from the checkout.
 
-Implementation defaults for this experiment are one epoch of full-parameter Adafactor updates, a fixed learning rate of 0.00001, 512 next-token targets per window, eight windows per update and gradient clipping at 1.0. The final update uses its actual target count. Training uses BF16 autocast with FP32 parameters. Local evaluation uses FP32 so small weight changes are retained. These defaults are provisional. Review them before committing GPU time.
+The primary evaluation produces main.zip. Verify the three archives, stop the GPU and perform the review and judging elsewhere. Only review.html should go to the human reviewer. The rest of main.zip includes the key and identified responses.
 
-## What each component does
-
-| Component | Responsibility |
-|---|---|
-| [rebuild](rebuild/) | Reconstruct the two input archives from the original source extracts. Optional. |
-| [data.py](slop/data.py) | Check inputs and build equal token streams with one end-of-text separator per document. |
-| [weights.py](slop/weights.py) | Train both copies independently, calculate the differences and apply each reversal to a fresh control. |
-| [questions.json](slop/questions.json) and [context.txt](slop/context.txt) | Supply the 25 original questions and an identical short study description to all three conditions. |
-| [evaluation.py](slop/evaluation.py) | Calculate perplexity, generate answers and measure numerical variation directly. |
-| [review.py](slop/review.py) and [review.html](slop/review.html) | Randomise and display blinded pairs, then decode completed ratings. |
-| [export.py](slop/export.py) and [api.py](slop/api.py) | Export the three conditions and test a separately configured inference API. |
-| [tests](tests/) | Check the arithmetic, split windows, review logic, export safety and API measurement rules. |
-
-## Human evaluation
-
-Each answer starts in a fresh conversation. Greedy generation ends at either Qwen stop token or a safety limit of 2,048 new tokens. The response files and blinded review flag any answers cut short. Generation settings do not change training windows or the one-token probes.
-
-For the full-strength run, use `bash run_study.sh /workspace/new-study` from a fresh checkout after installing dependencies. Use a new destination on persistent storage and set a separate GPU stop timer. Each archive includes the results through that stage, excluding the large task vectors. Keep the archives private during review. The script processes five independent questions at a time with left padding and attention masks. Finished rows exclude trailing padding. GPU arithmetic can differ with batch size. The manual commands above use one question at a time. Use the same `--batch-size` and `--max-new-tokens` throughout training, evaluation and probing for a given directory. The settings are recorded in run.json.
-
-The shared context now describes full subtraction. The 25 questions are unchanged. Compare against the newly generated control. A comparison with the previous run alone cannot isolate the effect of reversal strength because the shared context, batching and length limit also changed. The questions refer to the study description. The manuscript is not supplied to the model.
-
-Give the evaluator only the generated `runs/full/review.html`. The key and named responses remain separate. Open the page in a browser, choose A, B or Draw on each of the four criteria and download the completed ratings. The page works offline. Use the same browser and file location while rating.
+For a secondary run from the same code revision and saved adapter archives, use a fresh label. This example includes the optional WikiText-103 and held-out source checks.
 
 ```bash
-python -m slop score --ratings /path/to/ratings.json
+LABEL=half ALPHA=0.5 BETA=0.5 WIKI=1 bash run_study.sh /workspace/slop-qlora
 ```
 
-The command writes `scores.json` with separate win, draw and loss counts by source and criterion and a result for each question. Inspect the key after rating. The study uses one evaluator and one answer per prompt, so the scores describe these comparisons only.
+To enable those checks on the primary run use WIKI=1 from the outset. Higher perplexity indicates worse prediction on that text. There is no automatic threshold. Any changes to the coefficients after viewing results should be reported as exploratory. Regenerating answers still requires inference.
 
-## Predictive performance
-
-`perplexity.json` contains nine measurements. Each condition is scored on the reserved LinkedIn and academic texts and the raw WikiText-103 test split. The percentage change is relative to the control on the same text. Higher perplexity means worse prediction. A change restricted to the corresponding source is different from a deterioration on all three texts. The calculation weights losses by token count and resets context at each window, retaining one boundary token.
-
-## Binary experiment
-
-The only user message is “Reply with exactly one character: 0 or 1.” There is no study context, bias or random sampling. The local probe runs 5,000 one-token greedy inferences per condition, one condition at a time. It logs both raw digit scores, log probabilities, the 20 highest log probabilities, the selected token and the gap. The gap equals log p(1) minus log p(0).
-
-The reported min-entropy is the negative base-two logarithm of the largest observed frequency fraction. It uses exact gap values. The local probe also reports entropy of the response classes 0, 1 and other. These are descriptive estimates without a confidence bound. A constant gap is a legitimate result. Numerical variation alone cannot establish increased creativity.
-
-### Optional hosted API
-
-`python -m slop.export` writes the three checkpoints to `runs/full/models/` for an external inference server. The export requires about 91 GB of additional disk in FP32. It does not start a server or upload weights.
-
-After serving those three checkpoints behind a compatible chat completions endpoint, supply the actual model identifiers in control, LinkedIn and academic order. Set SLOP_API_KEY in the environment only if the endpoint requires it. Start with one call per condition.
+For individual stages on a local filesystem use the following commands.
 
 ```bash
-python -m slop.api --url http://localhost:8000/v1/chat/completions --models control linkedin academic --calls 1 --out runs/api-check
+python -m slop fetch
+python -m slop train --rank 16
+python -m slop evaluate --alpha 1 --beta 1 --out runs/main
+python -m slop evaluate --alpha 0.2 --beta 0.8 --out runs/alternative
 ```
 
-For a full run use a new output directory and 5,000 calls per condition. This sends 15,000 requests which may be billable. The client randomises the three requests within each block. It requests temperature zero, top-p 1, one token and the top 20 log probabilities. If either digit score is unavailable, the client records a missing gap and withholds that condition’s entropy estimate. Verify the serving configuration, tokenisation and precision separately. Returned API scores may differ from raw logits. No hosted endpoint has been tested.
+Training freezes a double-quantised 4-bit NF4 base and uses BF16 computation with FP32 adapter parameters in the query and value projections of every layer. Both adapters use rank 16 by default, one epoch, AdamW with learning rate 0.0002, no weight decay, gradient clipping at 1 and eight windows of 512 next-token targets per update. Each source has 1,000,045 targets and 245 updates. Rank 32 is available using RANK=32 with a new destination or --rank 32 with fresh adapter directories.
+
+Evaluation loads the original checkpoint once in BF16 and uses FP32 query and value projections in every condition, including the control. Merging uses these original weights without additional 4-bit rounding. The same greedy decoding settings apply to every condition. The default is one prompt at a time with a 2,048-token safety limit. Use LIMIT or --max-new-tokens to change the limit for all conditions before the run, up to 8,192 tokens. The review and limits.json flag truncation.
+
+## Blinded evaluation
+
+The [25 recursive questions](slop/questions.json) use the same [study context](slop/context.txt). The [five additional problems](slop/transfer.json) use only their own wording. Each question receives five answers and supplies four comparisons against the same control. The 100 core pairs and 20 transfer pairs are reported separately. Shared control answers can become recognisable and comparisons within a question are dependent.
+
+Open review.html in a browser. For each criterion select A, B or Draw. Ignore length and polish. The review tracks progress in local browser storage when available. Download ratings.json after all 120 pairs. Use an extracted main.zip in runs/main or supply --out for a different path.
+
+```bash
+python -m slop score --out runs/main --ratings ratings.json
+```
+
+The external judges are optional to run and required for the full three-rater analysis. The following command previews the number of requests without transmitting data. Set CLAUDE_ID and GPT_ID to the desired OpenRouter model IDs from the anthropic/claude- and openai/gpt- families.
+
+```bash
+python -m slop judge --out runs/main --models "$CLAUDE_ID" "$GPT_ID"
+```
+
+Adding --send with OPENROUTER_API_KEY in the environment transmits the rubric, question, applicable context and both responses to OpenRouter for each judgement. This may incur charges. There are 480 requests, two orders for each pair for each of two models. The key and human ratings stay local. Valid replies are saved individually. Rerunning the same command resumes from cached judgements. An incomplete response or invalid ballot stops the process for inspection.
+
+For each criterion a response wins only when chosen in both positions. An inconsistent vote or a tie in either order counts as a draw. Use the following command to combine all ratings.
+
+```bash
+python -m slop score --out runs/main --ratings ratings.json --with-judges
+```
+
+The resulting scores.json contains counts by condition, criterion and domain, individual decisions, pairwise agreement and the questions on which raters differed. The three criteria are novelty, substance and utility. The protocol uses one generated answer per question per condition. It cannot establish that a change is necessary for innovation.
 
 ## Data and provenance
 
@@ -119,10 +129,4 @@ To reconstruct the archives, install `requirements-rebuild.txt` and run `python 
 
 The model revision is [Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28). General language evaluation uses [WikiText-103](https://huggingface.co/datasets/Salesforce/wikitext). The weight change method follows [Ilharco et al., Editing Models with Task Arithmetic](https://arxiv.org/abs/2212.04089).
 
-## Measure runtime before a paid experiment
-
-After setup and `python -m slop fetch`, use `python -m slop.benchmark --usd-hour 5.33` on the GPU. Replace 5.33 with the displayed total hourly price in US dollars. To test only the software on a CPU, add `--tiny --out runs/benchmark-test`. Each invocation needs a new output directory.
-
-The GPU benchmark times six optimiser updates from each source using independent initial weights, four evaluation windows, 64 generated tokens and 100 binary calls. It discards the changed weights. Read `runs/benchmark/timing.json` for timings, peak GPU memory and an extrapolation to the study. The projection excludes setup, model loading, reading and writing vectors, idle time and retries. Answer timing assumes serial generation of 2,048 tokens per response and extrapolates from a shorter sequence. These are timing samples only. No study answers or ratings are produced.
-
-The process exits when the benchmark finishes. The rental continues until you stop or terminate the Pod. Save the report first.
+To reproduce the section boundaries from the downloaded extracts after the archive rebuild, run `python rebuild/sections.py`.

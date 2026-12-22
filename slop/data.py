@@ -2,7 +2,11 @@
 
 import hashlib
 import json
+import math
+import random
+import re
 import zipfile
+from pathlib import Path
 from urllib.request import urlopen
 
 MODEL = "Qwen/Qwen2.5-7B-Instruct"
@@ -41,7 +45,10 @@ FILES = {
     ),
 }
 SOURCES = ("LinkedIn", "Academic")
-CONDITIONS = ("Control", *SOURCES)
+EDITS = (*SOURCES, "Combined", "Random")
+CONDITIONS = ("Control", *EDITS)
+HERE = Path(__file__).parent
+SEED = 73
 EOT = 151643
 
 
@@ -67,10 +74,14 @@ def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def fetch(root):
+def fetch(root, wiki=False):
     root.mkdir(parents=True, exist_ok=True)
     for name, (url, expected) in FILES.items():
+        if name == "wiki.parquet" and not wiki:
+            continue
         file = root / name
+        if name.endswith(".zip") and Path(name).is_file() and not file.exists():
+            file.write_bytes(Path(name).read_bytes())
         if file.exists():
             require(sha(file.read_bytes()) == expected, f"Unexpected local file {file}")
             continue
@@ -81,69 +92,161 @@ def fetch(root):
         file.write_bytes(payload)
 
 
-def prepare(root):
-    import pyarrow.parquet as pq
+def academic_text(row, bounds):
+    require(1000 <= row["year"] < 2022, "Invalid paper date")
+    text = row["text"]
+    if row["source"] == "s2orc":
+        end = bounds[row["id"]]
+        require(0 < end <= len(text), "Invalid section end")
+        text = text[:end]
+    else:
+        require(row["source"] == "s2ag", "Unexpected corpus")
+    # Remove recognisable formulae, stray tables and back matter from the flattened extracts.
+    text = re.split(
+        r"(?i)\b(?:acknowledg[e]?ments|supplementary materials?|bibliography|references)\s*:",
+        text,
+    )[0]
+    text = re.sub(r"\$[^$]{1,500}\$|\\\(.*?\\\)|\\\[.*?\\\]", " ", text)
+    if re.search(
+        r"\\(?:begin|frac|sum|int|sqrt)\b|\b[Tt]able\s+\d+[.:]|[∑∫∏]|\S\s*[=≈≡]\s*\S",
+        text,
+    ):
+        return ""
+    return " ".join(text.split())
+
+
+def sample(rows, source, target, rng):
+    # Weighted random permutation without replacement, then randomise presentation.
+    if source == "LinkedIn":
+        rows = sorted(rows, key=lambda r: -math.log1p(-rng.random()) / r["tokens"])
+        chosen, total = [], 0
+        for r in rows:
+            chosen.append(r)
+            total += r["tokens"]
+            if total >= target:
+                break
+        require(total >= target, "Insufficient posts")
+    else:
+        rows = rows.copy()
+        rng.shuffle(rows)
+        chosen = []
+        left = target
+        for i, r in enumerate(rows):
+            if left <= 6000:
+                # Use whole documents. Look for one, then two or three that fit exactly.
+                pool = rows[i:]
+                for offset in range(min(128, len(pool))):
+                    gap = left - (pool[offset - 1]["tokens"] if offset else 0)
+                    seen = {0: []}
+                    for candidate in pool[offset:]:
+                        n = candidate["tokens"]
+                        if gap - n in seen:
+                            tail = (
+                                ([pool[offset - 1]] if offset else [])
+                                + seen[gap - n]
+                                + [candidate]
+                            )
+                            chosen.extend(tail)
+                            rng.shuffle(chosen)
+                            return chosen
+                        seen[n] = [candidate]
+            if r["tokens"] < left:
+                left -= r["tokens"]
+                chosen.append(r)
+        raise ValueError("No exact academic token match")
+    rng.shuffle(chosen)
+    return chosen
+
+
+def prepare(root, wiki=False):
     import torch
     from tokenizers import Tokenizer
 
     for name, (_, expected) in FILES.items():
-        require(
-            sha((root / name).read_bytes()) == expected, f"Unexpected content in {name}"
-        )
+        if name != "wiki.parquet" or wiki:
+            require(
+                sha((root / name).read_bytes()) == expected,
+                f"Unexpected content in {name}",
+            )
     tok = Tokenizer.from_file(str(root / "tokenizer.json"))
     require(tok.token_to_id("<|endoftext|>") == EOT, "Wrong separator")
+    bounds = read(HERE / "sections.json")
     ids, texts, streams, audit = set(), set(), {}, {}
     for source in SOURCES:
         with zipfile.ZipFile(root / (source + ".zip")) as archive:
             meta = json.loads(archive.read("metadata.json"))
             require(
                 meta["tokenizer"]["revision"] == REV and meta["dataset"] == source,
-                "Wrong source or tokenizer",
+                "Wrong data",
             )
             for split in ("train", "evaluation"):
                 name = split + ".jsonl"
-                spec = meta["files"][name]
                 raw = archive.read(name)
-                require(sha(raw) == spec["sha256"], "Split digest failed")
-                rows = [json.loads(line) for line in raw.splitlines()]
-                tokens = []
+                require(
+                    sha(raw) == meta["files"][name]["sha256"], "Split digest failed"
+                )
+                rows = []
+                for row in map(json.loads, raw.splitlines()):
+                    key = (source, row["id"])
+                    require(key not in ids, "Duplicate document ID")
+                    ids.add(key)
+                    text = (
+                        row["text"]
+                        if source == "LinkedIn"
+                        else academic_text(row, bounds)
+                    )
+                    digest = sha(text.casefold().encode())
+                    if not text or digest in texts:
+                        continue
+                    texts.add(digest)
+                    rows.append(dict(id=row["id"], text=text, source=row["source"]))
                 for start in range(0, len(rows), 256):
                     batch = rows[start : start + 256]
-                    enc = tok.encode_batch(
-                        [r["text"] for r in batch], add_special_tokens=False
-                    )
-                    for row, encoded in zip(batch, enc, strict=True):
-                        key = (source, row["id"])
-                        digest = sha(row["text"].casefold().encode())
-                        require(
-                            key not in ids and digest not in texts,
-                            f"Repeated document {key}",
-                        )
-                        ids.add(key)
-                        texts.add(digest)
-                        require(
-                            len(encoded.ids) + 1 == row["tokens"],
-                            f"Token mismatch {key}",
-                        )
-                        tokens.extend(encoded.ids)
-                        tokens.append(EOT)
+                    for row, enc in zip(
+                        batch,
+                        tok.encode_batch(
+                            [r["text"] for r in batch], add_special_tokens=False
+                        ),
+                        strict=True,
+                    ):
+                        row["tokens"] = len(enc.ids) + 1
+                target = (
+                    (1_000_000 if split == "train" else 32_000)
+                    if source == "LinkedIn"
+                    else len(streams["LinkedIn", split])
+                )
+                rng = random.Random(SEED if split == "train" else SEED + 1)
+                chosen = sample(rows, source, target, rng)
+                if source == "LinkedIn" and split == "train":
+                    require(5000 <= len(chosen) <= 10000, "Post count outside protocol")
+                tokens = []
+                for row in chosen:
+                    tokens.extend(tok.encode(row["text"], add_special_tokens=False).ids)
+                    tokens.append(EOT)
                 require(
-                    len(tokens) == spec["tokens"] and len(rows) == spec["documents"],
-                    "Split count mismatch",
+                    len(tokens) == sum(r["tokens"] for r in chosen),
+                    "Token count mismatch",
                 )
                 streams[source, split] = torch.tensor(tokens, dtype=torch.long)
                 audit[source + "/" + split] = dict(
-                    tokens=len(tokens), documents=len(rows)
+                    documents=len(chosen),
+                    tokens=len(tokens),
+                    ids=[r["id"] for r in chosen],
+                    sha256=sha(streams[source, split].numpy().astype("<i8").tobytes()),
                 )
     for split in ("train", "evaluation"):
-        require(len({len(streams[s, split]) for s in SOURCES}) == 1, "Unmatched tokens")
-    wiki = "".join(
-        pq.read_table(root / "wiki.parquet", columns=["text"])["text"].to_pylist()
-    )
-    streams["WikiText", "evaluation"] = torch.tensor(
-        tok.encode(wiki, add_special_tokens=False).ids
-    )
-    audit["WikiText-103/test"] = {"tokens": len(streams["WikiText", "evaluation"])}
+        require(
+            len({len(streams[s, split]) for s in SOURCES}) == 1, "Unequal token counts"
+        )
+    if wiki:
+        import pyarrow.parquet as pq
+
+        wiki_text = "".join(
+            pq.read_table(root / "wiki.parquet", columns=["text"])["text"].to_pylist()
+        )
+        streams["WikiText", "evaluation"] = torch.tensor(
+            tok.encode(wiki_text, add_special_tokens=False).ids
+        )
     return streams, audit
 
 

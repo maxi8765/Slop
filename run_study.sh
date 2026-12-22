@@ -1,37 +1,54 @@
 #!/usr/bin/env bash
-# Run from a clean checkout on local scratch with a persistent results directory.
-# This script does not manage the GPU lease. Set an independent stop timer first.
+# Supply a mounted persistent directory. No lease or judging API is started here.
 set -euo pipefail
-export PYTHONUNBUFFERED=1
-dest=${1:?Pass a fresh directory on persistent storage}
-mkdir "$dest"
+dest=${1:?Supply a persistent results directory}
+mkdir -p "$dest"
 dest=$(realpath "$dest")
-out=runs/full
-test ! -e "$out"
-git rev-parse HEAD > "$dest/revision.txt"
-python -m unittest -v
-python -m slop fetch
-archive_stage() (
-    cd "$out"
-    shopt -s nullglob
-    cp "$dest/revision.txt" .
-    tmp=$(mktemp -d)
-    python -m zipfile -c "$tmp/$1.zip" *.json *.tsv *.html *.jsonl *.txt
-    cp "$tmp/$1.zip" "$dest/$1.zip"
+export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
+opts=()
+if [[ ${WIKI:-0} == 1 ]]; then opts+=(--wiki); fi
+rev=$(git rev-parse HEAD)
+if [[ -e "$dest/revision.txt" ]]; then
+  [[ $(cat "$dest/revision.txt") == "$rev" ]] || { echo 'Use a fresh directory for changed code.'; exit 1; }
+else
+  echo "$rev" > "$dest/revision.txt"
+fi
+# Use local scratch for atomic writes, then verify every persistent copy.
+work=$(mktemp -d)
+echo "Local scratch directory is $work"
+name=${LABEL:-main}
+[[ "$name" =~ ^[a-zA-Z0-9_-]+$ && ! -e "$dest/$name.zip" ]]
+[[ "$name" != adapters && "$name" != LinkedIn && "$name" != Academic ]]
+backup() {
+    local name=$1
+    (cd "$work/$name" && python -m zipfile -c "$work/$name.zip" ./*)
+    cp "$work/$name.zip" "$dest/$name.zip"
     sync
-    cmp "$tmp/$1.zip" "$dest/$1.zip"
-    python -m zipfile -t "$dest/$1.zip"
-    sha256sum "$dest/$1.zip"
-)
+    cmp "$work/$name.zip" "$dest/$name.zip"
+    python -m zipfile -t "$dest/$name.zip"
+}
+python -m unittest -v
+python -m slop fetch "${opts[@]}"
+mkdir "$work/adapters"
 for source in LinkedIn Academic; do
-    date -u
-    python -m slop train --source "$source" --batch-size 5
-    archive_stage "$source"
+    if [[ -f "$dest/$source.zip" ]]; then
+        python -m zipfile -e "$dest/$source.zip" "$work/$source"
+        cmp "$work/$source/revision.txt" "$dest/revision.txt"
+        if [[ -e "$work/adapters/fit.json" ]]; then
+            cmp "$work/$source/fit.json" "$work/adapters/fit.json"
+        fi
+        cp "$work/$source/"{fit.json,archive_audit.json,"$source".*} "$work/adapters/"
+    fi
+    python -m slop train --source "$source" --adapters "$work/adapters" --rank "${RANK:-16}"
+    if [[ ! -f "$dest/$source.zip" ]]; then
+        mkdir "$work/$source"
+        cp "$dest/revision.txt" "$work/adapters/"{fit.json,archive_audit.json,"$source".*} "$work/$source/"
+        backup "$source"
+    fi
 done
-for stage in evaluate probe; do
-    date -u
-    python -m slop "$stage" --batch-size 5
-    archive_stage "$stage"
-done
-date -u
-echo COMPLETE
+python -m slop evaluate --adapters "$work/adapters" --out "$work/$name" \
+    --alpha "${ALPHA:-1}" --beta "${BETA:-1}" --max-new-tokens "${LIMIT:-2048}" "${opts[@]}"
+cp "$dest/revision.txt" "$work/$name/"
+backup "$name"
+rm -rf -- "$work"
+echo "Saved review and private key in $dest/$name.zip"

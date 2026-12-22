@@ -1,16 +1,19 @@
+"""Run the revised QLoRA study. No paid requests occur by default."""
+
 import argparse
 import gc
 import json
-import platform
+import math
 import secrets
 from pathlib import Path
 
 from . import MAX_ANSWER_TOKENS
 from .data import (
-    COMMIT,
     CONDITIONS,
+    HERE,
     MODEL,
     REV,
+    SEED,
     SOURCES,
     fetch,
     prepare,
@@ -21,171 +24,273 @@ from .data import (
 )
 
 
+def record(path, config, identifier):
+    if path.exists():
+        old = read(path)
+        require(
+            {k: v for k, v in old.items() if k != identifier} == config,
+            f"Settings changed in {path}. Use a fresh directory.",
+        )
+        return old
+    require(not any(path.parent.iterdir()), "Use a fresh directory")
+    config[identifier] = secrets.token_hex(12)
+    save(path, config)
+    return config
+
+
+def measure(args, streams, fit, tiny):
+    from transformers import AutoTokenizer
+
+    from .evaluation import answers, perplexity
+    from .review import verify_review, write_review
+    from .weights import Merger, base, edits, load_adapter
+
+    left, right = [load_adapter(args.adapters, s, fit) for s in SOURCES]
+    conditions = edits(left, right, args.alpha, args.beta, args.random_seed)
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    cfg = record(
+        out / "run.json",
+        dict(
+            tiny=tiny,
+            fit=fit["fit"],
+            model=fit["model"],
+            revision=REV,
+            alpha=args.alpha,
+            beta=args.beta,
+            random_seed=args.random_seed,
+            random_reference="Combined",
+            norms="Euclidean norm of full projection updates before rounding",
+            max_new_tokens=2 if tiny else args.max_new_tokens,
+            batch_size=args.batch_size,
+            inference="CPU FP32 random test"
+            if tiny
+            else "BF16 base, FP32 query and value projections, greedy",
+            inputs={
+                n: sha((HERE / n).read_bytes())
+                for n in ["questions.json", "transfer.json", "context.txt"]
+            },
+            wiki=args.wiki,
+            hardware=fit["hardware"],
+            adapters={
+                s: read(args.adapters / (s + ".json"))["sha256"] for s in SOURCES
+            },
+        ),
+        "run",
+    )
+    if (out / "review-digests.json").exists():
+        verify_review(out)
+        print("Completed review already exists", out)
+        return
+    model = base(tiny).eval()
+    merger = Merger(model)
+    tok = AutoTokenizer.from_pretrained(args.data, local_files_only=True)
+    by_source, metrics, norms = {}, {}, {}
+    for name in CONDITIONS:
+        state = out / (name + "-stage.json")
+        response = out / (name + "-responses.json")
+        if not state.exists():
+            print("Evaluating", name, flush=True)
+            measured = merger.apply(conditions[name])
+            scores = {}
+            if args.wiki:
+                for ref in (*SOURCES, "WikiText"):
+                    scores[ref] = perplexity(
+                        model, streams[ref, "evaluation"], model.device, fit["window"]
+                    )
+            rows = answers(
+                model, tok, model.device, cfg["max_new_tokens"], cfg["batch_size"]
+            )
+            save(response, rows)
+            save(
+                state,
+                dict(
+                    run=cfg["run"],
+                    norms=measured,
+                    metrics=scores,
+                    sha256=sha(response.read_bytes()),
+                ),
+            )
+        info = read(state)
+        require(
+            info["run"] == cfg["run"] and sha(response.read_bytes()) == info["sha256"],
+            "Changed output",
+        )
+        by_source[name] = read(response)
+        metrics[name] = info["metrics"]
+        norms[name] = info["norms"]
+    require(
+        math.isclose(
+            norms["Combined"]["realised_norm"],
+            norms["Random"]["realised_norm"],
+            rel_tol=1e-4,
+        ),
+        "Effective random control mismatch",
+    )
+    save(out / "norms.json", norms)
+    if args.wiki:
+        for scores in metrics.values():
+            for ref, values in scores.items():
+                values["percent_change"] = 100 * (
+                    values["perplexity"] / metrics["Control"][ref]["perplexity"] - 1
+                )
+        save(out / "perplexity.json", metrics)
+    limits = {
+        s: sum(r["hit_limit"] for r in rows.values()) for s, rows in by_source.items()
+    }
+    save(out / "limits.json", limits)
+    print("Answers reaching the limit:", limits)
+    write_review(out, by_source, cfg)
+    print("Blinded review:", out / "review.html")
+
+
 def main():
-    p = argparse.ArgumentParser(description="Reverse weighting study")
+    p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "stage",
-        choices=["fetch", "check", "smoke", "train", "evaluate", "probe", "score"],
+        choices=("fetch", "check", "smoke", "train", "evaluate", "judge", "score"),
     )
     p.add_argument("--data", type=Path, default=Path("data"))
-    p.add_argument("--out", type=Path, help="Experiment directory")
+    p.add_argument("--adapters", type=Path)
+    p.add_argument("--out", type=Path)
+    p.add_argument("--rank", type=int, choices=[16, 32])
+    p.add_argument("--source", choices=SOURCES)
+    p.add_argument(
+        "--alpha", type=float, default=1.0, help="Subtracted LinkedIn magnitude"
+    )
+    p.add_argument(
+        "--beta", type=float, default=1.0, help="Subtracted academic magnitude"
+    )
+    p.add_argument("--random-seed", type=int, default=719)
+    p.add_argument(
+        "--wiki",
+        action="store_true",
+        help="Include the optional three-corpus perplexity check",
+    )
+    p.add_argument(
+        "--batch-size", type=int, default=1, help="Questions per inference batch"
+    )
+    p.add_argument("--max-new-tokens", type=int, default=MAX_ANSWER_TOKENS)
     p.add_argument("--ratings", type=Path)
+    p.add_argument("--models", nargs=2)
     p.add_argument(
-        "--source",
-        choices=SOURCES,
-        help="Train just one of the two independent vectors",
+        "--send", action="store_true", help="Authorise billable OpenRouter requests"
     )
-    p.add_argument(
-        "--calls", type=int, default=5000, help="Binary calls per condition for probe"
-    )
-    p.add_argument("--max-new-tokens", type=int, default=MAX_ANSWER_TOKENS,
-                   help="Safety limit per study answer. Binary probes always use one token.")
-    p.add_argument("--batch-size", type=int, default=1,
-                   help="Independent questions per generation batch. Probes remain serial.")
+    p.add_argument("--with-judges", action="store_true")
     args = p.parse_args()
-    if not 1 <= args.max_new_tokens <= 8192 or not 1 <= args.batch_size <= 25:
-        p.error("Use 1 to 8192 new tokens and a batch size of 1 to 25.")
-    if args.stage == "fetch":
-        # A normal checkout already contains both archives.
-        for source in SOURCES:
-            src = Path(source + ".zip")
-            dest = args.data / src
-            if src.is_file() and not dest.exists():
-                args.data.mkdir(exist_ok=True, parents=True)
-                dest.write_bytes(src.read_bytes())
-        fetch(args.data)
-        print("Verified data files in", args.data)
-        return
     tiny = args.stage == "smoke"
-    out = args.out or Path("runs/smoke" if tiny else "runs/full")
-    if args.stage == "score":
-        from .review import score
+    args.out = args.out or Path("runs/smoke" if tiny else "runs/main")
+    args.adapters = args.adapters or (
+        args.out.parent / (args.out.name + "-adapters")
+        if tiny
+        else Path("runs/adapters")
+    )
+    require(
+        args.out.resolve() != args.adapters.resolve(),
+        "Separate fit and evaluation directories",
+    )
+    require(
+        0 < args.alpha <= 1 and 0 < args.beta <= 1, "Use positive magnitudes in (0,1]"
+    )
+    require(
+        1 <= args.max_new_tokens <= 8192 and 1 <= args.batch_size <= 30,
+        "Invalid inference settings",
+    )
+    if args.stage == "fetch":
+        fetch(args.data, args.wiki)
+        return
+    if args.stage in ("judge", "score"):
+        cfg = read(args.out / "run.json")
+        for n, digest in cfg["inputs"].items():
+            require(sha((HERE / n).read_bytes()) == digest, "Changed study prompts")
+        if args.stage == "judge":
+            from .judges import judge
 
-        require(args.ratings is not None, "Supply --ratings ratings.json")
-        score(out, args.ratings)
+            require(args.models, "Supply two model IDs")
+            judge(args.out, args.models, args.send)
+        else:
+            from .review import score
+
+            require(args.ratings, "Supply --ratings")
+            score(args.out, args.ratings, args.with_judges)
         return
-    streams, audit = prepare(args.data)
-    print(json.dumps(audit, indent=2), flush=True)
-    if args.stage == "check":
-        return
+
+    from importlib.metadata import version
 
     import torch
     import transformers
 
-    from .evaluation import HERE, answers, perplexity, probe
-    from .review import write_review
-    from .weights import condition, train
+    from .weights import load_adapter, train
 
+    torch.set_num_threads(min(4, torch.get_num_threads()))
+    streams, audit = prepare(args.data, args.wiki)
+    counts = {
+        n: {k: v for k, v in row.items() if k != "ids"} for n, row in audit.items()
+    }
+    require(counts == read(HERE / "sample.json"), "Selected sample changed")
+    print(json.dumps(counts, indent=2))
+    if args.stage == "check":
+        save(args.data / "sample-ids.json", audit)
+        return
     if tiny:
-        torch.set_num_threads(2)
-        device = torch.device("cpu")
         streams = {k: v[:65] for k, v in streams.items()}
+        print("SOFTWARE TEST ONLY. Random weights and short streams.")
     else:
         require(
             torch.cuda.is_available() and torch.cuda.is_bf16_supported(),
-            "Full experiment requires CUDA with BF16 support. Use smoke for a CPU test.",
+            "Use a BF16 CUDA GPU",
         )
-        device = torch.device("cuda")
     torch.set_float32_matmul_precision("highest")
-    require(0 < args.calls, "Positive call count required")
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / "run.json"
-    config = dict(
-        tiny=tiny,
-        model="random Qwen2 smoke test" if tiny else MODEL,
-        revision=REV,
-        datasets=COMMIT,
-        window=32 if tiny else 512,
-        accumulate=2 if tiny else 8,
-        lr=1.0e-4 if tiny else 1.0e-5,
-        alpha=-1.0,
-        beta=-1.0,
-        max_new_tokens=2 if tiny else args.max_new_tokens,
-        batch_size=args.batch_size,
-        hardware=platform.machine() if tiny else torch.cuda.get_device_name(),
-        torch=str(torch.__version__),
-        transformers=transformers.__version__,
-        cuda=torch.version.cuda,
-        precision="FP32"
-        if tiny
-        else "FP32 weights and evaluation, BF16 autocast during training only",
-        inputs={
-            n: sha((HERE / n).read_bytes()) for n in ("questions.json", "context.txt")
-        },
+    root = args.adapters
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "fit.json"
+    if args.stage == "evaluate":
+        require(path.exists(), "Train both adapters first")
+    rank = args.rank or (read(path)["rank"] if path.exists() else 16)
+    cfg = record(
+        path,
+        dict(
+            model="random miniature Qwen2" if tiny else MODEL,
+            revision=REV,
+            tiny=tiny,
+            seed=SEED,
+            rank=rank,
+            scaling=1.0,
+            targets=["q_proj", "v_proj"],
+            lr=0.001 if tiny else 0.0002,
+            window=32 if tiny else 512,
+            accumulate=2 if tiny else 8,
+            training="CPU FP32"
+            if tiny
+            else "NF4 double quantisation, BF16 compute, FP32 adapters",
+            hardware="cpu" if tiny else torch.cuda.get_device_name(),
+            torch=str(torch.__version__),
+            bitsandbytes=None if tiny else version("bitsandbytes"),
+            transformers=transformers.__version__,
+            cuda=torch.version.cuda,
+            streams={
+                n: sha(t.numpy().astype("<i8").tobytes())
+                for (n, split), t in streams.items()
+                if split == "train"
+            },
+        ),
+        "fit",
     )
-    if path.exists():
-        require(not tiny, "Use a fresh --out for each smoke test")
-        existing = read(path)
-        require(
-            all(existing.get(k) == v for k, v in config.items()),
-            "Run settings changed. Use a new --out.",
-        )
-        config = existing
-    else:
-        require(tiny or args.stage == "train", "Train both sources first")
-        require(not any(out.iterdir()), "Use an empty run directory")
-        config["run"] = secrets.token_hex(12)
-        save(path, config)
-        save(out / "archive_audit.json", audit)
-
     if tiny or args.stage == "train":
-        for s in SOURCES if tiny or not args.source else [args.source]:
-            if (out / (s + ".safetensors")).exists() and (out / (s + ".json")).exists():
-                print("Reusing completed vector", s)
+        save(root / "archive_audit.json", audit)
+        for s in SOURCES if tiny or not args.source else (args.source,):
+            if (root / (s + ".json")).exists():
+                load_adapter(root, s, cfg)
+                print("Reusing verified adapter", s)
                 continue
             print("Training", s, flush=True)
-            print(train(s, streams[s, "train"], out, device, config), flush=True)
+            train(s, streams[s, "train"], root, cfg)
             gc.collect()
+            if not tiny:
+                torch.cuda.empty_cache()
         if not tiny:
             return
-    for s in SOURCES:
-        require(
-            (out / (s + ".safetensors")).is_file() and (out / (s + ".json")).is_file(),
-            "Missing completed vector for " + s,
-        )
-    tok = transformers.AutoTokenizer.from_pretrained(args.data, local_files_only=True)
-    evaluate = tiny or args.stage == "evaluate"
-    if evaluate:
-        require(not (out / "key.json").exists(), "Review already generated")
-    do_probe = tiny or args.stage == "probe"
-    calls = 3 if tiny else args.calls
-    if do_probe:
-        require(not (out / "probe.json").exists(), "Probe already completed")
-    by_source, metrics, probes = {}, {}, {}
-    for source in CONDITIONS:
-        print("Measuring", source, flush=True)
-        net = condition(source, out, device, config)
-        if evaluate:
-            metrics[source] = {}
-            for ref in (*SOURCES, "WikiText"):
-                result = perplexity(
-                    net, streams[ref, "evaluation"], device, config["window"]
-                )
-                metrics[source][ref] = result
-                baseline = metrics["Control"][ref]["perplexity"]
-                result["percent_change"] = 100 * (result["perplexity"] / baseline - 1)
-            by_source[source] = answers(
-                net, tok, device, config["max_new_tokens"], config["batch_size"]
-            )
-            capped = sum(row["hit_limit"] for row in by_source[source].values())
-            print(source, "answers reaching the safety limit:", capped, flush=True)
-            save(out / (source + "-responses.json"), by_source[source])
-        if do_probe:
-            probes[source] = probe(
-                net, tok, device, calls, out / (source + "-probe.jsonl")
-            )
-        del net
-        gc.collect()
-    if do_probe:
-        save(out / "probe.json", probes)
-    if evaluate:
-        save(out / "perplexity.json", metrics)
-        write_review(out, by_source, config)
-        print("Blinded review:", out / "review.html")
-    if tiny:
-        print(
-            "Smoke test only. Random miniature weights and 65 tokens from each stream."
-        )
+    measure(args, streams, cfg, tiny)
 
 
 if __name__ == "__main__":

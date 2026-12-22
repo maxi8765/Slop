@@ -1,0 +1,7 @@
+[
+  {"id":26,"category":"Design","question":"Design a way for a person with one free hand to tell whether a reusable food container has sealed along its entire rim. Use no electronics. How would you test it after repeated washing?"},
+  {"id":27,"category":"Public policy","question":"A town has a grant for cooling public spaces. Foot traffic is lowest where heat is worst. How could the town allocate the money without treating avoidance as evidence of low demand?"},
+  {"id":28,"category":"Experimental design","question":"Seedlings near a fence survive drought better. The fence changes shade, wind and animal access. With twelve plots and one growing season, how would you identify which effect matters most?"},
+  {"id":29,"category":"Operations","question":"A repair workshop can stock only twenty spare parts for hundreds of older appliances. How could it learn which parts would prevent the most discarded appliances when it records only successful repairs?"},
+  {"id":30,"category":"Scientific framing","question":"A coastal survey reports fewer fish each year while the water is becoming less transparent. Without adding boats or survey days, how could you distinguish population decline from reduced visibility?"}
+]

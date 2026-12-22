@@ -1,15 +1,14 @@
 import csv
 import hashlib
-import html
 import io
 import json
 import re
-import unicodedata
 import zipfile
 import zlib
 from collections import Counter
 from pathlib import Path
 
+from cleaning import clean, section
 from fast_langdetect import detect
 from tokenizers import Tokenizer
 
@@ -18,43 +17,6 @@ tok = Tokenizer.from_file("tokenizer.json")
 
 def digest(s):
     return hashlib.sha256(s.encode()).hexdigest()
-
-
-def clean(s):
-    s = unicodedata.normalize("NFKC", html.unescape(s))
-    s = re.sub(r"(?i)<(?:/?[a-z][a-z0-9]*)(?:\s[^<>]*?)?/?>", " ", s)
-    s = re.sub(
-        r"(?i)(?:https?://|www\.|\blnkd\.in/|\bbit\.ly/|\bt\.co/|\byoutu\.be/|\blinkedin\.com/)\S+|[^\s@]*@[^\s@]+",
-        " ",
-        s,
-    )
-    s = re.sub(r"(?<!\w)(?:\+?\d[ ().-]*){9,15}(?!\w)", " ", s)
-    s = re.sub(r"(?:…|\.{3})?\s*see more\s*$", "", s, flags=re.I)
-    s = " ".join(s.split())
-    return s
-
-
-def section(s):
-    s = s.strip().strip("| ").strip()
-    if "\n" not in s:
-        return ""
-    h, b = s.split("\n", 1)
-    h = h.lower().strip().strip("|")
-    h = re.sub(r"^\s*(?:(?:[a-z]|[ivxlcdm]+|\d+(?:\.\d+)*)[.:)]?\s+)?", "", h)
-    h = re.sub("[^a-z]", "", h)
-    if h in {
-        "introduction",
-        "discussion",
-        "conclusion",
-        "conclusions",
-        "concludingremarks",
-        "discussionandconclusions",
-        "discussionandconclusion",
-        "summaryandconclusions",
-        "summaryandconclusion",
-    }:
-        return b.strip()
-    return ""
 
 
 def paper(r):
