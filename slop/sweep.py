@@ -77,6 +77,9 @@ def sweep(args, streams, fit, tiny, record):
             revision=REV,
             grid=list(args.grid),
             plus=bool(getattr(args, "plus", False)),
+            actual_hardware=(
+                "cpu" if tiny else __import__("torch").cuda.get_device_name()
+            ),
             random_seed=args.random_seed,
             random_reference="Combined edit at the same alpha and beta",
             max_new_tokens=2 if tiny else args.max_new_tokens,

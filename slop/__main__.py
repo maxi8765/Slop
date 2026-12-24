@@ -308,7 +308,11 @@ def main():
             training="CPU FP32"
             if tiny
             else "NF4 double quantisation, BF16 compute, FP32 adapters",
-            hardware="cpu" if tiny else torch.cuda.get_device_name(),
+            hardware=(
+                read(path)["hardware"]  # plus runs may use another GPU; recorded in sweep.json
+                if getattr(args, "plus", False) and path.exists()
+                else ("cpu" if tiny else torch.cuda.get_device_name())
+            ),
             torch=str(torch.__version__),
             bitsandbytes=None if tiny else version("bitsandbytes"),
             transformers=transformers.__version__,
