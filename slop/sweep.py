@@ -20,6 +20,15 @@ def points(grid):
     return edits + randoms
 
 
+# Adding the adapters instead of subtracting them, as a check on what each adapter learned.
+# The original control is repeated so its answers can be compared with the stored sweep.
+PLUS = ((0.0, 0.0, False), (-1.0, 0.0, False), (0.0, -1.0, False))
+
+
+def chosen(args):
+    return list(PLUS) if getattr(args, "plus", False) else points(args.grid)
+
+
 def factors_for(left, right, alpha, beta, seed, random=False):
     from .weights import combine, matched_random
 
@@ -67,6 +76,7 @@ def sweep(args, streams, fit, tiny, record):
             model=fit["model"],
             revision=REV,
             grid=list(args.grid),
+            plus=bool(getattr(args, "plus", False)),
             random_seed=args.random_seed,
             random_reference="Combined edit at the same alpha and beta",
             max_new_tokens=2 if tiny else args.max_new_tokens,
@@ -81,13 +91,13 @@ def sweep(args, streams, fit, tiny, record):
         "run",
     )
     todo = []
-    for a, b, random in points(args.grid):
+    for a, b, random in chosen(args):
         name = stem(a, b, random)
         if (out / (name + ".json")).exists():
             load(out, name, cfg["run"])
         else:
             todo.append((a, b, random, name))
-    print(len(todo), "of", len(points(args.grid)), "grid conditions to run", flush=True)
+    print(len(todo), "of", len(chosen(args)), "grid conditions to run", flush=True)
     if not todo:
         return
     model = base(tiny).eval()
@@ -118,7 +128,7 @@ def sweep(args, streams, fit, tiny, record):
                 sha256=sha(repr(sorted(rows.items())).encode()),
             ),
         )
-    print("Stored", len(points(args.grid)), "conditions in", out)
+    print("Stored", len(chosen(args)), "conditions in", out)
 
 
 def assemble(folder, out, alpha, beta, record):

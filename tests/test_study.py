@@ -195,6 +195,9 @@ class Study(unittest.TestCase):
             ):
                 torch.testing.assert_close(x, y)
         self.assertEqual(factors_for(l, r, 0, 0, 11), {})
+        # Adding an adapter is a negative reversal strength.
+        for x, y in zip(l["m"], factors_for(l, r, -1.0, 0, 11)["m"], strict=True):
+            torch.testing.assert_close(x, y)
 
     def test_peft_export_layout(self):
         from slop.export import export

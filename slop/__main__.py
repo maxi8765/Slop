@@ -182,6 +182,11 @@ def main():
     )
     p.add_argument("--sweep", type=Path, default=Path("runs/sweep"))
     p.add_argument(
+        "--plus",
+        action="store_true",
+        help="Sweep only: add each adapter at full strength instead of subtracting it",
+    )
+    p.add_argument(
         "--tiny", action="store_true", help="Software test of a sweep on CPU"
     )
     p.add_argument("--random-seed", type=int, default=719)
